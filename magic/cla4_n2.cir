@@ -1,0 +1,82 @@
+* 4-bit CLA, architecture N2 (two-level group look-ahead, carry-in enters last)
+* Neil Anthony (2025112005)
+*
+* Include AFTER cla_gates.cir:   .include cla4_n2.cir
+* This file is only the combinational adder (no flip-flops, no load).
+*
+* Naming:  gn_i = ~(a_i & b_i)     tn_i = ~(a_i | b_i)     p_i = a_i ^ b_i
+*          g10 / p10  = group generate / propagate of bits 1:0   (true polarity)
+*          g32 / p32  = same for bits 3:2
+*          g20n,p20n  = group signals of bits 2:0, INVERTED (suffix n)
+*          g30n,p30n  = group signals of bits 3:0, INVERTED
+*          c0n = ~c0,  c2n = ~c2
+*
+* Sizing knobs:  SI = internal gates,  SX = the five output gates (4 sum XORs + cout),
+*                SC = the inverter that makes c0n
+* Final sizes chosen in the pre-layout sweep (see cla_sweep.cir):  SI = 0.8, SX = 0.8, SC = 1
+* (0.8 is the smallest size that keeps every transistor at least 0.36 um = 4 lambda wide,
+*  because the small inverters inside the XOR are half the size of the gate)
+*
+* Level 0 : gn, tn, p, c0n, g2, t2
+* Level 1 : c1, g10, p10, g32, p32
+* Level 2 : c2n, g20n, p20n, g30n, p30n
+* Level 3 : c3, cout
+* Level 4 : s0, s1, s2, s3
+
+.subckt cla4 a0 a1 a2 a3 b0 b1 b2 b3 c0 s0 s1 s2 s3 cout vdd gnd params: SI=0.8 SX=0.8 SC=1
+
+* ---------------- Level 0 ----------------
+xgn0 a0 b0 gn0 vdd gnd nand2 S={SI}
+xgn1 a1 b1 gn1 vdd gnd nand2 S={SI}
+xgn2 a2 b2 gn2 vdd gnd nand2 S={SI}
+xgn3 a3 b3 gn3 vdd gnd nand2 S={SI}
+
+xtn0 a0 b0 tn0 vdd gnd nor2 S={SI}
+xtn1 a1 b1 tn1 vdd gnd nor2 S={SI}
+xtn2 a2 b2 tn2 vdd gnd nor2 S={SI}
+xtn3 a3 b3 tn3 vdd gnd nor2 S={SI}
+
+xp0 a0 b0 p0 vdd gnd xor2 S={SI}
+xp1 a1 b1 p1 vdd gnd xor2 S={SI}
+xp2 a2 b2 p2 vdd gnd xor2 S={SI}
+xp3 a3 b3 p3 vdd gnd xor2 S={SI}
+
+xc0n c0 c0n vdd gnd inv S={SC}
+xg2  gn2 g2 vdd gnd inv S={SI}
+xt2  tn2 t2 vdd gnd inv S={SI}
+
+* ---------------- Level 1 ----------------
+* c1 = g0 + t0.c0         = ~( (tn0 + c0n) . gn0 )
+xc1  tn0 c0n gn0 c1 vdd gnd oai21 S={SI}
+* G(1:0) = g1 + t1.g0     = ~( (tn1 + gn0) . gn1 )     P(1:0) = t1.t0 = ~(tn1 + tn0)
+xg10 tn1 gn0 gn1 g10 vdd gnd oai21 S={SI}
+xp10 tn1 tn0 p10 vdd gnd nor2 S={SI}
+* G(3:2) = g3 + t3.g2     = ~( (tn3 + gn2) . gn3 )     P(3:2) = t3.t2 = ~(tn3 + tn2)
+xg32 tn3 gn2 gn3 g32 vdd gnd oai21 S={SI}
+xp32 tn3 tn2 p32 vdd gnd nor2 S={SI}
+
+* ---------------- Level 2 ----------------
+* c2n = ~( P(1:0).c0 + G(1:0) )
+xc2n  p10 c0 g10 c2n vdd gnd aoi21 S={SI}
+* G(2:0)n = ~( t2.G(1:0) + g2 )      P(2:0)n = ~( t2.P(1:0) )
+xg20n t2 g10 g2 g20n vdd gnd aoi21 S={SI}
+xp20n t2 p10 p20n vdd gnd nand2 S={SI}
+* G(3:0)n = ~( P(3:2).G(1:0) + G(3:2) )   P(3:0)n = ~( P(3:2).P(1:0) )
+xg30n p32 g10 g32 g30n vdd gnd aoi21 S={SI}
+xp30n p32 p10 p30n vdd gnd nand2 S={SI}
+
+* ---------------- Level 3 ----------------
+* c3   = G(2:0) + P(2:0).c0 = ~( (P(2:0)n + c0n) . G(2:0)n )
+xc3   p20n c0n g20n c3 vdd gnd oai21 S={SI}
+* cout = G(3:0) + P(3:0).c0 = ~( (P(3:0)n + c0n) . G(3:0)n )
+xcout p30n c0n g30n cout vdd gnd oai21 S={SX}
+
+* ---------------- Level 4 : sums ----------------
+* s_i = p_i ^ c_i.  We only have c2 in inverted form (c2n), so s2 uses an XNOR:
+*   xnor(p2, c2n) = ~(p2 ^ ~c2) = p2 ^ c2
+xs0 p0 c0  s0 vdd gnd xor2  S={SX}
+xs1 p1 c1  s1 vdd gnd xor2  S={SX}
+xs2 p2 c2n s2 vdd gnd xnor2 S={SX}
+xs3 p3 c3  s3 vdd gnd xor2  S={SX}
+
+.ends

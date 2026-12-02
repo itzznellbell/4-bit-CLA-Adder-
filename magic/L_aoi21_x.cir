@@ -1,0 +1,40 @@
+* extracted from L_aoi21.mag by Magic (ext2spice), wrapped for ngspice
+.subckt L_aoi21_x a b c y vdd gnd
+
+
+
+
+M1000 y c gnd Gnd CMOSN w=0.72u l=0.18u
++  ad=1.3608p pd=6.84u as=0.8424p ps=4.14u
+M1001 a_9_15# a y Gnd CMOSN w=1.44u l=0.18u
++  ad=0.9072p pd=4.14u as=0p ps=0u
+M1002 y c a_0_59# vdd CMOSP w=2.88u l=0.18u
++  ad=1.8144p pd=7.02u as=3.6288p ps=14.04u
+M1003 vdd a a_0_59# vdd CMOSP w=2.88u l=0.18u
++  ad=1.8144p pd=7.02u as=0p ps=0u
+M1004 gnd b a_9_15# Gnd CMOSN w=1.44u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1005 a_0_59# b vdd vdd CMOSP w=2.88u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+C0 y a_0_59# 0.30fF
+C1 a_0_59# a 0.06fF
+C2 b a_0_59# 0.06fF
+C3 vdd a_0_59# 0.57fF
+C4 y a 0.06fF
+C5 y b 0.06fF
+C6 y vdd 0.82fF
+C7 b a 0.31fF
+C8 vdd a 0.34fF
+C9 b vdd 0.34fF
+C10 y c 0.06fF
+C11 y gnd 0.10fF
+C12 c b 0.31fF
+C13 c vdd 0.34fF
+C14 gnd Gnd 0.15fF
+C15 y Gnd 0.45fF
+C16 c Gnd 0.08fF
+C17 b Gnd 0.09fF
+C18 a Gnd 0.09fF
+C19 vdd Gnd 3.86fF
+
+.ends

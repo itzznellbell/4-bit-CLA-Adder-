@@ -1,0 +1,27 @@
+* extracted from L_nand2.mag by Magic (ext2spice), wrapped for ngspice
+.subckt L_nand2_x a b y vdd gnd
+
+
+
+
+M1000 a_9_15# a y Gnd CMOSN w=1.44u l=0.18u
++  ad=0.9072p pd=4.14u as=0.9072p ps=4.14u
+M1001 y a vdd vdd CMOSP w=1.44u l=0.18u
++  ad=0.9072p pd=4.14u as=1.8144p ps=8.28u
+M1002 gnd b a_9_15# Gnd CMOSN w=1.44u l=0.18u
++  ad=0.9072p pd=4.14u as=0p ps=0u
+M1003 vdd b y vdd CMOSP w=1.44u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+C0 vdd b 0.44fF
+C1 a b 0.36fF
+C2 vdd y 1.07fF
+C3 a y 0.06fF
+C4 vdd a 0.44fF
+C5 b y 0.13fF
+C6 gnd Gnd 0.12fF
+C7 y Gnd 0.38fF
+C8 b Gnd 0.08fF
+C9 a Gnd 0.09fF
+C10 vdd Gnd 3.27fF
+
+.ends

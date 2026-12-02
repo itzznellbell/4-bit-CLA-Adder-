@@ -1,0 +1,47 @@
+* TSPC positive-edge-triggered D flip-flop (True Single-Phase Clock), 9 transistors + output inverter
+* Neil Anthony (2025112005)
+*
+* Include after cla_gates.cir (it uses the inv subcircuit and the same L, Wn0, Wp0 parameters):
+*      .include cla_gates.cir
+*      .include dff_tspc.cir
+*      xff d clk q vdd gnd dff_tspc S=1
+*
+* Port order: d  clk  q  vdd  gnd        S = size knob (S=1: unit widths, see below)
+*
+* How it works (three stages, only ONE clock wire, no inverted clock):
+*
+*   Stage 1  (node x)  : Mp1(D) - Mp2(CLK) in series to vdd, Mn1(D) to gnd
+*                        clk = 0 : transparent, x = ~D        clk = 1 : x holds
+*   Stage 2  (node y)  : Mp3(CLK) precharges y to 1 when clk = 0
+*                        clk = 1 : Mn2(CLK)-Mn3(x) pull y low only if x = 1  (that is, if D was 0)
+*                        so on the rising edge  y = D  (sampled), and it cannot change again until the next precharge
+*   Stage 3  (node qb) : Mp4(y), Mn4(CLK)-Mn5(y).  clk = 1 : qb = ~y.   clk = 0 : qb floats = holds
+*   Output inverter    : q = ~qb = D
+*
+* Sizing rule = the same stack-equalised rule as cla_gates.cir:
+*   a transistor in a series stack of 2 gets 2x the unit width.
+.subckt dff_tspc d clk q vdd gnd params: S=1
+* ---- stage 1 ----
+Mp1 a d vdd vdd CMOSP L={L} W={2*S*Wp0}
++ AD={2.5*L*2*S*Wp0} AS={2.5*L*2*S*Wp0} PD={2*2*S*Wp0 + 5*L} PS={2*2*S*Wp0 + 5*L}
+Mp2 x clk a vdd CMOSP L={L} W={2*S*Wp0}
++ AD={2.5*L*2*S*Wp0} AS={2.5*L*2*S*Wp0} PD={2*2*S*Wp0 + 5*L} PS={2*2*S*Wp0 + 5*L}
+Mn1 x d gnd gnd CMOSN L={L} W={S*Wn0}
++ AD={2.5*L*S*Wn0} AS={2.5*L*S*Wn0} PD={2*S*Wn0 + 5*L} PS={2*S*Wn0 + 5*L}
+* ---- stage 2 ----
+Mp3 y clk vdd vdd CMOSP L={L} W={S*Wp0}
++ AD={2.5*L*S*Wp0} AS={2.5*L*S*Wp0} PD={2*S*Wp0 + 5*L} PS={2*S*Wp0 + 5*L}
+Mn2 y clk b gnd CMOSN L={L} W={2*S*Wn0}
++ AD={2.5*L*2*S*Wn0} AS={2.5*L*2*S*Wn0} PD={2*2*S*Wn0 + 5*L} PS={2*2*S*Wn0 + 5*L}
+Mn3 b x gnd gnd CMOSN L={L} W={2*S*Wn0}
++ AD={2.5*L*2*S*Wn0} AS={2.5*L*2*S*Wn0} PD={2*2*S*Wn0 + 5*L} PS={2*2*S*Wn0 + 5*L}
+* ---- stage 3 ----
+Mp4 qb y vdd vdd CMOSP L={L} W={S*Wp0}
++ AD={2.5*L*S*Wp0} AS={2.5*L*S*Wp0} PD={2*S*Wp0 + 5*L} PS={2*S*Wp0 + 5*L}
+Mn4 qb clk c gnd CMOSN L={L} W={2*S*Wn0}
++ AD={2.5*L*2*S*Wn0} AS={2.5*L*2*S*Wn0} PD={2*2*S*Wn0 + 5*L} PS={2*2*S*Wn0 + 5*L}
+Mn5 c y gnd gnd CMOSN L={L} W={2*S*Wn0}
++ AD={2.5*L*2*S*Wn0} AS={2.5*L*2*S*Wn0} PD={2*2*S*Wn0 + 5*L} PS={2*2*S*Wn0 + 5*L}
+* ---- output inverter ----
+xo qb q vdd gnd inv S={S}
+.ends

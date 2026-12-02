@@ -1,0 +1,27 @@
+* extracted from L_nor2.mag by Magic (ext2spice), wrapped for ngspice
+.subckt L_nor2_x a b y vdd gnd
+
+
+
+
+M1000 y a gnd Gnd CMOSN w=0.72u l=0.18u
++  ad=0.4536p pd=2.7u as=0.9072p ps=5.4u
+M1001 a_9_59# a vdd vdd CMOSP w=2.88u l=0.18u
++  ad=1.8144p pd=7.02u as=1.8144p ps=7.02u
+M1002 gnd b y Gnd CMOSN w=0.72u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1003 y b a_9_59# vdd CMOSP w=2.88u l=0.18u
++  ad=1.8144p pd=7.02u as=0p ps=0u
+C0 a vdd 0.34fF
+C1 gnd y 0.07fF
+C2 y vdd 0.82fF
+C3 b vdd 0.34fF
+C4 b a 0.33fF
+C5 b y 0.06fF
+C6 gnd Gnd 0.23fF
+C7 y Gnd 0.11fF
+C8 b Gnd 0.08fF
+C9 a Gnd 0.09fF
+C10 vdd Gnd 3.27fF
+
+.ends

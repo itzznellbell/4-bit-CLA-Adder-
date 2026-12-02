@@ -1,0 +1,98 @@
+* POST-LAYOUT version (adder = extracted Magic layout, cla_x.cir) of: Step 7a : worst-case propagation delay (tpd,max) of the combinational CLA, multi-input transitions
+* Neil Anthony (2025112005)
+*
+* Pre-layout measured delays with ONE input toggling at a time (C0: 323 ps, A0: 516 ps). The full-circuit sweep showed that
+* transitions where SEVERAL inputs change together are slower. This deck measures the slowest ones found by the search
+* (W1..W4) next to the old pre-layout vectors, on the adder alone (same load inverters, same input buffers as the pre-layout run).
+*
+* Every transition has its own 6 ns slot: the previous vector is held for 3 ns, then ALL changing inputs switch together at
+* the start of the second half of the slot (0.1 ns edges), and the new vector is held for 3 ns.
+* Delay = from the 50 % point of a changing input (at the buffer output, where a flip-flop output would be)
+*         to the 50 % point of every output bit that changes value; tpd of the transition = the largest.
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include cla_x.cir
+.global gnd
+VDD vdd gnd DC 1.8
+
+Via0 a0_i gnd pwl (0 0.0  3.000n 0.0  3.100n 1.8  18.000n 1.8  18.100n 0.0  21.000n 0.0  21.100n 1.8  36.000n 1.8  36.100n 0.0  39.000n 0.0  39.100n 1.8  43n 1.8)
+xba0 a0_i a0 vdd gnd buf2
+Via1 a1_i gnd pwl (0 0.0  3.000n 0.0  3.100n 1.8  6.000n 1.8  6.100n 0.0  9.000n 0.0  9.100n 1.8  12.000n 1.8  12.100n 0.0  15.000n 0.0  15.100n 1.8  21.000n 1.8  21.100n 0.0  24.000n 0.0  24.100n 1.8  43n 1.8)
+xba1 a1_i a1 vdd gnd buf2
+Via2 a2_i gnd pwl (0 1.8  43n 1.8)
+xba2 a2_i a2 vdd gnd buf2
+Via3 a3_i gnd pwl (0 0.0  3.000n 0.0  3.100n 1.8  6.000n 1.8  6.100n 0.0  9.000n 0.0  9.100n 1.8  12.000n 1.8  12.100n 0.0  21.000n 0.0  21.100n 1.8  43n 1.8)
+xba3 a3_i a3 vdd gnd buf2
+Vib0 b0_i gnd pwl (0 0.0  3.000n 0.0  3.100n 1.8  24.000n 1.8  24.100n 0.0  36.000n 0.0  36.100n 1.8  43n 1.8)
+xbb0 b0_i b0 vdd gnd buf2
+Vib1 b1_i gnd pwl (0 0.0  18.000n 0.0  18.100n 1.8  21.000n 1.8  21.100n 0.0  43n 0.0)
+xbb1 b1_i b1 vdd gnd buf2
+Vib2 b2_i gnd pwl (0 0.0  18.000n 0.0  18.100n 1.8  21.000n 1.8  21.100n 0.0  43n 0.0)
+xbb2 b2_i b2 vdd gnd buf2
+Vib3 b3_i gnd pwl (0 0.0  3.000n 0.0  3.100n 1.8  6.000n 1.8  6.100n 0.0  9.000n 0.0  9.100n 1.8  12.000n 1.8  12.100n 0.0  21.000n 0.0  21.100n 1.8  24.000n 1.8  24.100n 0.0  43n 0.0)
+xbb3 b3_i b3 vdd gnd buf2
+Vic0 c0_i gnd pwl (0 0.0  12.000n 0.0  12.100n 1.8  15.000n 1.8  15.100n 0.0  21.000n 0.0  21.100n 1.8  24.000n 1.8  24.100n 0.0  27.000n 0.0  27.100n 1.8  33.000n 1.8  33.100n 0.0  43n 0.0)
+xbc0 c0_i c0 vdd gnd buf2
+xdut a0 a1 a2 a3 b0 b1 b2 b3 c0 s0 s1 s2 s3 cout vdd gnd cla_x
+xl0 s0 l0 vdd gnd inv S=1
+xl1 s1 l1 vdd gnd inv S=1
+xl2 s2 l2 vdd gnd inv S=1
+xl3 s3 l3 vdd gnd inv S=1
+xl4 cout l4 vdd gnd inv S=1
+
+.control
+tran 5p 42n
+echo "transition                                       output  delay(ps)"
+meas tran d0_s2 TRIG V(a0) VAL=0.9 RISE=1 TD=2.5n TARG V(s2) VAL=0.9 FALL=1 TD=2.5n
+meas tran d0_s3 TRIG V(a0) VAL=0.9 RISE=1 TD=2.5n TARG V(s3) VAL=0.9 RISE=1 TD=2.5n
+meas tran d0_cout TRIG V(a0) VAL=0.9 RISE=1 TD=2.5n TARG V(cout) VAL=0.9 RISE=1 TD=2.5n
+compose dv0 values $&d0_s2 $&d0_s3 $&d0_cout
+let w0 = vecmax(dv0)*1e12
+echo "W1 worst found: 4+0+0 -> 15+9+0   worst output delay = $&w0 ps"
+meas tran d1_s1 TRIG V(a1) VAL=0.9 RISE=1 TD=8.5n TARG V(s1) VAL=0.9 FALL=1 TD=8.5n
+meas tran d1_s2 TRIG V(a1) VAL=0.9 RISE=1 TD=8.5n TARG V(s2) VAL=0.9 FALL=1 TD=8.5n
+meas tran d1_s3 TRIG V(a1) VAL=0.9 RISE=1 TD=8.5n TARG V(s3) VAL=0.9 RISE=1 TD=8.5n
+meas tran d1_cout TRIG V(a1) VAL=0.9 RISE=1 TD=8.5n TARG V(cout) VAL=0.9 RISE=1 TD=8.5n
+compose dv1 values $&d1_s1 $&d1_s2 $&d1_s3 $&d1_cout
+let w1 = vecmax(dv1)*1e12
+echo "W2: 5+1+0 -> 15+9+0   worst output delay = $&w1 ps"
+meas tran d2_s0 TRIG V(a1) VAL=0.9 RISE=1 TD=14.5n TARG V(s0) VAL=0.9 FALL=1 TD=14.5n
+meas tran d2_s1 TRIG V(a1) VAL=0.9 RISE=1 TD=14.5n TARG V(s1) VAL=0.9 FALL=1 TD=14.5n
+meas tran d2_s2 TRIG V(a1) VAL=0.9 RISE=1 TD=14.5n TARG V(s2) VAL=0.9 FALL=1 TD=14.5n
+meas tran d2_s3 TRIG V(a1) VAL=0.9 RISE=1 TD=14.5n TARG V(s3) VAL=0.9 RISE=1 TD=14.5n
+compose dv2 values $&d2_s0 $&d2_s1 $&d2_s2 $&d2_s3
+let w2 = vecmax(dv2)*1e12
+echo "W3: 5+1+1 -> 7+1+0   worst output delay = $&w2 ps"
+meas tran d3_s1 TRIG V(a0) VAL=0.9 RISE=1 TD=20.5n TARG V(s1) VAL=0.9 RISE=1 TD=20.5n
+meas tran d3_s3 TRIG V(a0) VAL=0.9 RISE=1 TD=20.5n TARG V(s3) VAL=0.9 FALL=1 TD=20.5n
+meas tran d3_cout TRIG V(a0) VAL=0.9 RISE=1 TD=20.5n TARG V(cout) VAL=0.9 RISE=1 TD=20.5n
+compose dv3 values $&d3_s1 $&d3_s3 $&d3_cout
+let w3 = vecmax(dv3)*1e12
+echo "W4 (failed at 885ps): 6+7+0 -> 13+9+1   worst output delay = $&w3 ps"
+meas tran d4_s0 TRIG V(c0) VAL=0.9 RISE=1 TD=26.5n TARG V(s0) VAL=0.9 FALL=1 TD=26.5n
+meas tran d4_s1 TRIG V(c0) VAL=0.9 RISE=1 TD=26.5n TARG V(s1) VAL=0.9 FALL=1 TD=26.5n
+meas tran d4_s2 TRIG V(c0) VAL=0.9 RISE=1 TD=26.5n TARG V(s2) VAL=0.9 FALL=1 TD=26.5n
+meas tran d4_s3 TRIG V(c0) VAL=0.9 RISE=1 TD=26.5n TARG V(s3) VAL=0.9 FALL=1 TD=26.5n
+meas tran d4_cout TRIG V(c0) VAL=0.9 RISE=1 TD=26.5n TARG V(cout) VAL=0.9 RISE=1 TD=26.5n
+compose dv4 values $&d4_s0 $&d4_s1 $&d4_s2 $&d4_s3 $&d4_cout
+let w4 = vecmax(dv4)*1e12
+echo "C0 vector (spec hint): 15+0+0 -> 15+0+1   worst output delay = $&w4 ps"
+meas tran d5_s0 TRIG V(c0) VAL=0.9 FALL=1 TD=32.5n TARG V(s0) VAL=0.9 RISE=1 TD=32.5n
+meas tran d5_s1 TRIG V(c0) VAL=0.9 FALL=1 TD=32.5n TARG V(s1) VAL=0.9 RISE=1 TD=32.5n
+meas tran d5_s2 TRIG V(c0) VAL=0.9 FALL=1 TD=32.5n TARG V(s2) VAL=0.9 RISE=1 TD=32.5n
+meas tran d5_s3 TRIG V(c0) VAL=0.9 FALL=1 TD=32.5n TARG V(s3) VAL=0.9 RISE=1 TD=32.5n
+meas tran d5_cout TRIG V(c0) VAL=0.9 FALL=1 TD=32.5n TARG V(cout) VAL=0.9 FALL=1 TD=32.5n
+compose dv5 values $&d5_s0 $&d5_s1 $&d5_s2 $&d5_s3 $&d5_cout
+let w5 = vecmax(dv5)*1e12
+echo "C0 vector falling: 15+0+1 -> 15+0+0   worst output delay = $&w5 ps"
+meas tran d6_s0 TRIG V(a0) VAL=0.9 RISE=1 TD=38.5n TARG V(s0) VAL=0.9 FALL=1 TD=38.5n
+meas tran d6_s1 TRIG V(a0) VAL=0.9 RISE=1 TD=38.5n TARG V(s1) VAL=0.9 FALL=1 TD=38.5n
+meas tran d6_s2 TRIG V(a0) VAL=0.9 RISE=1 TD=38.5n TARG V(s2) VAL=0.9 FALL=1 TD=38.5n
+meas tran d6_s3 TRIG V(a0) VAL=0.9 RISE=1 TD=38.5n TARG V(s3) VAL=0.9 FALL=1 TD=38.5n
+meas tran d6_cout TRIG V(a0) VAL=0.9 RISE=1 TD=38.5n TARG V(cout) VAL=0.9 RISE=1 TD=38.5n
+compose dv6 values $&d6_s0 $&d6_s1 $&d6_s2 $&d6_s3 $&d6_cout
+let w6 = vecmax(dv6)*1e12
+echo "A0 vector (pre-layout): 14+1+0 -> 15+1+0   worst output delay = $&w6 ps"
+wrdata wave_worst.dat V(a0) V(a1) V(a2) V(a3) V(b0) V(b1) V(b2) V(b3) V(c0) V(s0) V(s1) V(s2) V(s3) V(cout)
+.endc
+.end

@@ -1,0 +1,128 @@
+* POST-LAYOUT version (input flops + CLA + output flops = extracted Magic layout, core_x.cir) of: Step 7b : average power of the full registered circuit at fmax (T = 1078 ps)
+* Neil Anthony (2025112005)
+*
+* Same circuit, stimulus and correctness check as cla_reg_fmax.cir, at the single period T_p = 1078 ps.
+* Pavg = VDD/T * integral of I over a whole number of clock cycles = VDD * (average supply current)
+* The circuit under test has THREE separate supply sources so that the power can be split:
+*   Vif : the 9 input flip-flops          Vad : the CLA adder          Vof : the 5 output flip-flops + all load inverters
+* The stimulus buffers and the ideal clock source are NOT counted (they are testbench, not part of the design).
+* Data: the 16 stress vectors, then 256 scrambled vectors (about half of the bits toggle per cycle = typical activity).
+* Averaging window: 250 clock cycles starting at 22 T, i.e. entirely inside the scrambled part, after start-up.
+* Leakage is included (it is negligible at 180 nm, a few nW).
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include core_x.cir
+
+.param T_p=1078p NV=272 NQ=1 LOADCOUT=1
+.global gnd
+VDD  vdd gnd DC 1.8
+Vif vi gnd DC 1.8
+Vad va gnd DC 1.8
+Vof vo gnd DC 1.8
+
+Vclk clk gnd pulse (0 1.8 {2*T_p - 0.05n} 0.1n 0.1n {T_p/2 - 0.1n} {T_p})
+
+Bcy  cy gnd V = time/{T_p}
+
+* ---- vector number -> (A,B,C0) for 's' ----
+Bsi  si gnd V = max(floor(V(cy) - 0.5) - 1, 0)
+Bsq  sq gnd V = max(V(si) - 16, 0)
+Bsx  sx gnd V = 6*V(sq)*V(sq) + 101*V(sq) + 7
+Bsn  sn gnd V = V(sx) - 512*floor(V(sx)/512)
+Bssp ssp gnd V = (V(si) < 15.5)
+Bsa  sa gnd V = V(ssp)*((abs(V(si)-0)<0.5)*4+(abs(V(si)-1)<0.5)*15+(abs(V(si)-2)<0.5)*5+(abs(V(si)-3)<0.5)*15+(abs(V(si)-4)<0.5)*5+(abs(V(si)-5)<0.5)*7+(abs(V(si)-6)<0.5)*13+(abs(V(si)-7)<0.5)*7+(abs(V(si)-8)<0.5)*6+(abs(V(si)-9)<0.5)*13+(abs(V(si)-10)<0.5)*15+(abs(V(si)-11)<0.5)*15+(abs(V(si)-12)<0.5)*15+(abs(V(si)-13)<0.5)*14+(abs(V(si)-14)<0.5)*15+(abs(V(si)-15)<0.5)*14) + (1-V(ssp))*(V(sn) - 16*floor(V(sn)/16))
+Bsb  sb gnd V = V(ssp)*((abs(V(si)-0)<0.5)*0+(abs(V(si)-1)<0.5)*9+(abs(V(si)-2)<0.5)*1+(abs(V(si)-3)<0.5)*9+(abs(V(si)-4)<0.5)*1+(abs(V(si)-5)<0.5)*1+(abs(V(si)-6)<0.5)*1+(abs(V(si)-7)<0.5)*1+(abs(V(si)-8)<0.5)*7+(abs(V(si)-9)<0.5)*9+(abs(V(si)-10)<0.5)*0+(abs(V(si)-11)<0.5)*0+(abs(V(si)-12)<0.5)*0+(abs(V(si)-13)<0.5)*1+(abs(V(si)-14)<0.5)*1+(abs(V(si)-15)<0.5)*1) + (1-V(ssp))*(floor(V(sn)/16) - 16*floor(V(sn)/256))
+Bsc  sc gnd V = V(ssp)*((abs(V(si)-0)<0.5)*0+(abs(V(si)-1)<0.5)*0+(abs(V(si)-2)<0.5)*0+(abs(V(si)-3)<0.5)*0+(abs(V(si)-4)<0.5)*1+(abs(V(si)-5)<0.5)*0+(abs(V(si)-6)<0.5)*1+(abs(V(si)-7)<0.5)*0+(abs(V(si)-8)<0.5)*0+(abs(V(si)-9)<0.5)*1+(abs(V(si)-10)<0.5)*0+(abs(V(si)-11)<0.5)*1+(abs(V(si)-12)<0.5)*0+(abs(V(si)-13)<0.5)*0+(abs(V(si)-14)<0.5)*0+(abs(V(si)-15)<0.5)*0) + (1-V(ssp))*floor(V(sn)/256)
+
+Ba0 a0i gnd V = 1.8*(floor(V(sa)/1) - 2*floor(V(sa)/2))
+Ba1 a1i gnd V = 1.8*(floor(V(sa)/2) - 2*floor(V(sa)/4))
+Ba2 a2i gnd V = 1.8*(floor(V(sa)/4) - 2*floor(V(sa)/8))
+Ba3 a3i gnd V = 1.8*(floor(V(sa)/8) - 2*floor(V(sa)/16))
+Bb0 b0i gnd V = 1.8*(floor(V(sb)/1) - 2*floor(V(sb)/2))
+Bb1 b1i gnd V = 1.8*(floor(V(sb)/2) - 2*floor(V(sb)/4))
+Bb2 b2i gnd V = 1.8*(floor(V(sb)/4) - 2*floor(V(sb)/8))
+Bb3 b3i gnd V = 1.8*(floor(V(sb)/8) - 2*floor(V(sb)/16))
+Bc0 c0i gnd V = 1.8*V(sc)
+
+* ---------- the circuit ----------
+xba0 a0i a0d vdd gnd buf2
+xba1 a1i a1d vdd gnd buf2
+xba2 a2i a2d vdd gnd buf2
+xba3 a3i a3d vdd gnd buf2
+xbb0 b0i b0d vdd gnd buf2
+xbb1 b1i b1d vdd gnd buf2
+xbb2 b2i b2d vdd gnd buf2
+xbb3 b3i b3d vdd gnd buf2
+xbc0 c0i c0d vdd gnd buf2
+xcore a0d a1d a2d a3d b0d b1d b2d b3d c0d clk qs0 qs1 qs2 qs3 qcout s0 s1 s2 s3 cout vi va vo gnd core_x
+
+xqs0 qs0 lqs0 vo gnd inv S={NQ}
+xqs1 qs1 lqs1 vo gnd inv S={NQ}
+xqs2 qs2 lqs2 vo gnd inv S={NQ}
+xqs3 qs3 lqs3 vo gnd inv S={NQ}
+xqcout qcout lqcout vo gnd inv S={NQ}
+xls0 s0 ls0 vo gnd inv S=1
+xls1 s1 ls1 vo gnd inv S=1
+xls2 s2 ls2 vo gnd inv S=1
+xls3 s3 ls3 vo gnd inv S=1
+xlcout cout lcout vo gnd inv S={LOADCOUT}
+
+* ---------- expected answer: sum of the vector captured two edges ago ----------
+Bke ke gnd V = floor(V(cy)) - 3
+* ---- vector number -> (A,B,C0) for 'e' ----
+Bei  ei gnd V = max(V(ke), 0)
+Beq  eq gnd V = max(V(ei) - 16, 0)
+Bex  ex gnd V = 6*V(eq)*V(eq) + 101*V(eq) + 7
+Ben  en gnd V = V(ex) - 512*floor(V(ex)/512)
+Besp esp gnd V = (V(ei) < 15.5)
+Bea  ea gnd V = V(esp)*((abs(V(ei)-0)<0.5)*4+(abs(V(ei)-1)<0.5)*15+(abs(V(ei)-2)<0.5)*5+(abs(V(ei)-3)<0.5)*15+(abs(V(ei)-4)<0.5)*5+(abs(V(ei)-5)<0.5)*7+(abs(V(ei)-6)<0.5)*13+(abs(V(ei)-7)<0.5)*7+(abs(V(ei)-8)<0.5)*6+(abs(V(ei)-9)<0.5)*13+(abs(V(ei)-10)<0.5)*15+(abs(V(ei)-11)<0.5)*15+(abs(V(ei)-12)<0.5)*15+(abs(V(ei)-13)<0.5)*14+(abs(V(ei)-14)<0.5)*15+(abs(V(ei)-15)<0.5)*14) + (1-V(esp))*(V(en) - 16*floor(V(en)/16))
+Beb  eb gnd V = V(esp)*((abs(V(ei)-0)<0.5)*0+(abs(V(ei)-1)<0.5)*9+(abs(V(ei)-2)<0.5)*1+(abs(V(ei)-3)<0.5)*9+(abs(V(ei)-4)<0.5)*1+(abs(V(ei)-5)<0.5)*1+(abs(V(ei)-6)<0.5)*1+(abs(V(ei)-7)<0.5)*1+(abs(V(ei)-8)<0.5)*7+(abs(V(ei)-9)<0.5)*9+(abs(V(ei)-10)<0.5)*0+(abs(V(ei)-11)<0.5)*0+(abs(V(ei)-12)<0.5)*0+(abs(V(ei)-13)<0.5)*1+(abs(V(ei)-14)<0.5)*1+(abs(V(ei)-15)<0.5)*1) + (1-V(esp))*(floor(V(en)/16) - 16*floor(V(en)/256))
+Bec  ec gnd V = V(esp)*((abs(V(ei)-0)<0.5)*0+(abs(V(ei)-1)<0.5)*0+(abs(V(ei)-2)<0.5)*0+(abs(V(ei)-3)<0.5)*0+(abs(V(ei)-4)<0.5)*1+(abs(V(ei)-5)<0.5)*0+(abs(V(ei)-6)<0.5)*1+(abs(V(ei)-7)<0.5)*0+(abs(V(ei)-8)<0.5)*0+(abs(V(ei)-9)<0.5)*1+(abs(V(ei)-10)<0.5)*0+(abs(V(ei)-11)<0.5)*1+(abs(V(ei)-12)<0.5)*0+(abs(V(ei)-13)<0.5)*0+(abs(V(ei)-14)<0.5)*0+(abs(V(ei)-15)<0.5)*0) + (1-V(esp))*floor(V(en)/256)
+
+Btot tot gnd V = V(ea) + V(eb) + V(ec)
+Bx0 x0 gnd V = 1.8*(floor(V(tot)/1) - 2*floor(V(tot)/2))
+Bx1 x1 gnd V = 1.8*(floor(V(tot)/2) - 2*floor(V(tot)/4))
+Bx2 x2 gnd V = 1.8*(floor(V(tot)/4) - 2*floor(V(tot)/8))
+Bx3 x3 gnd V = 1.8*(floor(V(tot)/8) - 2*floor(V(tot)/16))
+Bx4 x4 gnd V = 1.8*floor(V(tot)/16)
+Bph  ph gnd V = V(cy) - floor(V(cy))
+Bwin win gnd V = (V(ph) > 0.6) * (V(ph) < 0.95) * (V(ke) > -0.5) * (V(ke) < {NV} - 0.5)
+Be0 e0 gnd V = (abs(V(qs0) - V(x0)) > 0.3) * V(win)
+Be1 e1 gnd V = (abs(V(qs1) - V(x1)) > 0.3) * V(win)
+Be2 e2 gnd V = (abs(V(qs2) - V(x2)) > 0.3) * V(win)
+Be3 e3 gnd V = (abs(V(qs3) - V(x3)) > 0.3) * V(win)
+Be4 e4 gnd V = (abs(V(qcout) - V(x4)) > 0.3) * V(win)
+.control
+* 276 cycles are simulated (16 stress + 256 scrambled + 4 for the pipeline)
+tran 10p 297.5n 0 10p
+
+meas tran err_s0   MAX V(e0)
+meas tran err_s1   MAX V(e1)
+meas tran err_s2   MAX V(e2)
+meas tran err_s3   MAX V(e3)
+meas tran err_cout MAX V(e4)
+let total = err_s0 + err_s1 + err_s2 + err_cout + err_s3
+if total < 0.5
+  echo "FUNCTION CHECK at T = 1078 ps: PASS (no wrong output in any cycle)"
+else
+  echo "FUNCTION CHECK at T = 1078 ps: FAIL"
+end
+
+* averaging window: 22 T = 23.716 ns  to  272 T = 293.216 ns  (250 cycles)
+meas tran i_if AVG I(Vif) FROM=23.716n TO=293.216n
+meas tran i_ad AVG I(Vad) FROM=23.716n TO=293.216n
+meas tran i_of AVG I(Vof) FROM=23.716n TO=293.216n
+let p_if = -i_if*1.8*1e6
+let p_ad = -i_ad*1.8*1e6
+let p_of = -i_of*1.8*1e6
+let p_tot = p_if + p_ad + p_of
+let e_cyc = p_tot*1e-6*1078e-12*1e15
+echo ""
+echo "input flip-flops (9)          : $&p_if uW"
+echo "CLA adder                     : $&p_ad uW"
+echo "output flip-flops + loads     : $&p_of uW"
+echo "TOTAL average power Pavg      : $&p_tot uW   at T = 1078 ps"
+echo "energy per clock cycle        : $&e_cyc fJ"
+.endc
+.end

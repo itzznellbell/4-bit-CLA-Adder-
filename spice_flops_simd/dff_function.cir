@@ -1,0 +1,72 @@
+* Check 3 : the TSPC flip-flop captures D on the RISING clock edge only, and holds Q
+* Neil Anthony (2025112005)
+*
+* Idea (same trick as before): an ideal "expected answer" is built with B-sources and compared with the
+* real transistor-level output in two windows of every clock cycle.
+*
+*   clock   : period 2 ns, rises at 1 ns, 3 ns, 5 ns, ...  (high for 1 ns, low for 1 ns)
+*   data    : changes EVERY 1 ns, at 0.5 ns, 1.5 ns, 2.5 ns, ...   -> D changes once while clk is high
+*             and once while clk is low, so a flip-flop that is not truly edge-triggered gets caught.
+*             The value D has at the instant of rising edge number k is  pat(k)  (a fixed 0/1 pattern);
+*             the value in between is the opposite, ~pat(k).
+*   expected: Q must equal pat(k) from just after rising edge k until the next rising edge.
+*   windows : win1 = 0.6 .. 1.0 ns after the edge (clk high, D has just changed - Q must NOT follow it)
+*             win2 = 1.4 .. 1.9 ns after the edge (clk low,  D has changed again - Q must still hold)
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include dff_tspc.cir
+
+.global gnd
+VDD vdd gnd DC 1.8
+
+* ---------- clock ----------
+Vclk clk gnd pulse (0 1.8 1n 0.1n 0.1n 0.9n 2n)
+
+* ---------- time in nanoseconds, cycle number k, and the pattern ----------
+Btt  tt  gnd V = time/1n
+* k = number of the last rising edge at or before this time (edges at 1, 3, 5 ... ns)
+Bk   kk  gnd V = floor((V(tt) - 1)/2)
+* pat(k): 0/1 sequence from the golden ratio (has repeats and toggles)
+Bpat pat gnd V = floor(2*(V(kk)*0.6180339887 - floor(V(kk)*0.6180339887)))
+* m = index of the 1 ns data interval:  D changes at 0.5 ns + m ns.   even m -> pat, odd m -> ~pat
+Bm   mm  gnd V = floor(V(tt) - 0.5)
+Bodd odd gnd V = V(mm) - 2*floor(V(mm)/2)
+Bdd  dd  gnd V = floor(V(mm)/2)
+Bpd  pd  gnd V = floor(2*(V(dd)*0.6180339887 - floor(V(dd)*0.6180339887)))
+* the data actually applied (0 or 1.8 V), through two inverters like a flip-flop would see it
+Bdi  di  gnd V = 1.8*(V(pd) + V(odd) - 2*V(pd)*V(odd))
+xbd di d vdd gnd buf2
+
+* ---------- the flip-flop under test, with the spec's load inverter on Q ----------
+xff d clk q vdd gnd dff_tspc S=1
+xl  q lq vdd gnd inv S=1
+
+* ---------- comparison windows ----------
+Bph  ph  gnd V = V(tt) - 1 - 2*V(kk)
+Bw1  w1  gnd V = (V(ph) > 0.6) * (V(ph) < 1.0) * (V(tt) > 2)
+Bw2  w2  gnd V = (V(ph) > 1.4) * (V(ph) < 1.9) * (V(tt) > 2)
+* expected Q after rising edge k, as 0/1.8 V
+Bexp exq gnd V = 1.8*V(pat)
+Be1  e1  gnd V = (abs(V(q) - V(exq)) > 0.3) * V(w1)
+Be2  e2  gnd V = (abs(V(q) - V(exq)) > 0.3) * V(w2)
+
+.control
+* 20 rising edges = 40 ns
+tran 10p 41n 0 20p
+
+meas tran err_after_edge MAX V(e1)
+meas tran err_before_next MAX V(e2)
+
+let total = err_after_edge + err_before_next
+if total < 0.5
+  echo "FLIP-FLOP FUNCTION CHECK: PASS - Q = D sampled at every rising edge, held for the whole cycle"
+else
+  echo "FLIP-FLOP FUNCTION CHECK: FAIL - err_after_edge or err_before_next above is 1"
+end
+
+set curplottitle=Neil-Anthony-2025112005-PartI-Q3-dff-function
+plot V(clk)+6 V(d)+4 V(q)+2 V(exq) xlimit 0 14n xlabel 'Time (s)' ylabel 'Voltage (V), traces offset for clarity'
+hardcopy dff_function_plot.ps V(clk)+6 V(d)+4 V(q)+2 V(exq) xlimit 0 14n xlabel 'Time (s)' ylabel 'Voltage (V), traces offset for clarity'
+.endc
+.end

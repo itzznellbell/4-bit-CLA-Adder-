@@ -1,0 +1,55 @@
+* Waveform export for the annotated flip-flop plot (make_plots.py).
+* Measurement 6 : hold time of the TSPC flip-flop
+* Neil Anthony (2025112005)
+*
+* Hold time = how long AFTER the clock edge the data must stay unchanged so that the flip-flop still keeps
+* the value it had AT the edge. Both times are taken at the 50% points:   th = t(D 50%) - t(clock 50%)
+* (th positive: D changes after the clock edge.  th negative: D changes before it.)
+*
+* Method: like the setup test, the same experiment is repeated with the D change moved closer and closer to the clock
+* edge (th = 100 ps, 98 ps, ... down to -100 ps).  Q must keep the value D had at the edge.
+*   Test A (clock edge at 3 ns): D = 1 at the edge, then D FALLS th after it.  Q must rise to 1.
+*   Test B (clock edge at 7 ns): D = 0 at the edge, then D RISES th after it.  Q must fall to 0.
+* Q changes at the edge in both tests, so tcq can also be measured on every run that works.
+*
+* Two definitions are reported, as for setup:
+*   (1) "capture limit"  : the smallest th that still gives the right final answer.
+*   (2) "10% hold time"  : the smallest th for which tcq has grown by less than 10% compared to the relaxed case (th = 100 ps).
+* Use (2).  D is an ideal source with 0.1 ns edges, straight at the D pin.
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include dff_tspc.cir
+
+.param NL=4
+.param th_p=100p
+
+.global gnd
+VDD vdd gnd DC 1.8
+
+* clock rises (50%) at 1, 3, 5, 7, 9 ns
+Vclk clk gnd pulse (0 1.8 0.95n 0.1n 0.1n 0.9n 2n)
+
+* data:  0 -> 1 at 2 ns (long before the 3 ns edge)      1 -> 0 with its 50% point at 3 ns + th   (test A)
+*        0 -> 1 at 4 ns (so Q stays 1 at the 5 ns edge)   1 -> 0 at 6 ns (long before the 7 ns edge)
+*        0 -> 1 with its 50% point at 7 ns + th           (test B)
+Vd d gnd pwl (0 0  1.95n 0  2.05n 1.8  {2.95n + th_p} 1.8  {3.05n + th_p} 0  3.95n 0  4.05n 1.8  5.95n 1.8  6.05n 0  {6.95n + th_p} 0  {7.05n + th_p} 1.8  12n 1.8)
+
+xff d clk q vdd gnd dff_tspc S=1
+xl  q lq vdd gnd inv S={NL}
+
+.control
+alterparam th_p = 100p
+reset
+tran 2p 10n 0 5p
+wrdata wave_ho100.dat V(clk) V(d) V(q)
+alterparam th_p = 8p
+reset
+tran 2p 10n 0 5p
+wrdata wave_ho8.dat V(clk) V(d) V(q)
+alterparam th_p = -30p
+reset
+tran 2p 10n 0 5p
+wrdata wave_hom30.dat V(clk) V(d) V(q)
+.endc
+.end

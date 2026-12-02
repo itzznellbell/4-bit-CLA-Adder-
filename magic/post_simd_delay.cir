@@ -1,0 +1,63 @@
+* Part II - POST-LAYOUT delay of the baseline 8-bit CLA and the SIMD adder (extracted Magic layouts bd_x.cir, sd_x.cir)
+* Neil Anthony (2025112005)
+*
+* Two copies run side by side with the same stimulus and the same unit-inverter loads on s0..s7 and cout1:
+*   xb  = baseline 8-bit CLA (cout0 -> cin1 directly)
+*   xm0 = SIMD adder, simd = 0 (8-bit mode)
+*   xm1 = SIMD adder, simd = 1 (dual 4-bit mode)
+* Vector C0 : A = 0xFF, B = 0x00, cin0 toggles 0 -> 1 -> 0          (the spec's worst case)
+* Vector A0 : A = 0xFE with a0 toggling, B = 0x01, cin0 = 0          (carry born at bit 0)
+* Delay = 50 % of the input edge to 50 % of the output edge.
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include bd_x.cir
+.include sd_x.cir
+
+.global gnd
+VDD  vdd gnd DC 1.8
+Vs0  sm0 gnd DC 0
+Vs1  sm1 gnd DC 1.8
+* inputs: pulse 0->1.8 at 1 ns, back at 3 ns (period 4 ns), 0.1 ns edges
+Vcin  cin  gnd pulse (0 1.8 1n 0.1n 0.1n 1.9n 4n)
+Va0v  a0v  gnd pulse (0 1.8 1n 0.1n 0.1n 1.9n 4n)
+Vhi   hi   gnd DC 1.8
+Vlo   lo   gnd DC 0
+Vzero zero gnd DC 0
+
+* ===== C0 vector: A = 11111111, B = 00000000, cin toggles =====
+xbc  hi hi hi hi hi hi hi hi lo lo lo lo lo lo lo lo cin cb0 cb1 cb2 cb3 cb4 cb5 cb6 cb7 cbc vdd vdd gnd bd_x
+xmc0 hi hi hi hi hi hi hi hi lo lo lo lo lo lo lo lo cin sm0 mc0 mc1 mc2 mc3 mc4 mc5 mc6 mc7 mco mcc vdd vdd gnd sd_x
+xmc1 hi hi hi hi hi hi hi hi lo lo lo lo lo lo lo lo cin sm1 nc0 nc1 nc2 nc3 nc4 nc5 nc6 nc7 nco ncc vdd vdd gnd sd_x
+* ===== A0 vector: A = 1111111a0 (a0 toggles), B = 00000001, cin = 0 =====
+xba  a0v hi hi hi hi hi hi hi hi lo lo lo lo lo lo lo zero ba0 ba1 ba2 ba3 ba4 ba5 ba6 ba7 bac vdd vdd gnd bd_x
+xma0 a0v hi hi hi hi hi hi hi hi lo lo lo lo lo lo lo zero sm0 ma0 ma1 ma2 ma3 ma4 ma5 ma6 ma7 mao mac vdd vdd gnd sd_x
+
+* unit-inverter loads (Wn 0.9 um, Wp 1.8 um) on every sum bit and on cout1
+xl1 cb7 l1 vdd gnd inv S=1
+xl2 mc7 l2 vdd gnd inv S=1
+xl3 ba7 l3 vdd gnd inv S=1
+xl4 ma7 l4 vdd gnd inv S=1
+xl5 cbc l5 vdd gnd inv S=1
+xl6 mcc l6 vdd gnd inv S=1
+xl7 nc3 l7 vdd gnd inv S=1
+xl8 nc7 l8 vdd gnd inv S=1
+
+.tran 5p 8n
+.control
+run
+set curplottitle=Neil-Anthony-2025112005-PartII-Q3-post-layout-delay
+* C0 vector: cin rising -> s7 falling, cin falling -> s7 rising
+meas tran tb_c_lh trig v(cin) val=0.9 fall=1 targ v(cb7) val=0.9 rise=1 td=2n
+meas tran tb_c_hl trig v(cin) val=0.9 rise=1 targ v(cb7) val=0.9 fall=1 td=0.5n
+meas tran tm_c_lh trig v(cin) val=0.9 fall=1 targ v(mc7) val=0.9 rise=1 td=2n
+meas tran tm_c_hl trig v(cin) val=0.9 rise=1 targ v(mc7) val=0.9 fall=1 td=0.5n
+meas tran tm1_c_hl trig v(cin) val=0.9 rise=1 targ v(nc3) val=0.9 fall=1 td=0.5n
+meas tran tm1_c_lh trig v(cin) val=0.9 fall=1 targ v(nc3) val=0.9 rise=1 td=2n
+meas tran tb_a_hl trig v(a0v) val=0.9 rise=1 targ v(ba7) val=0.9 fall=1 td=0.5n
+meas tran tb_a_lh trig v(a0v) val=0.9 fall=1 targ v(ba7) val=0.9 rise=1 td=2n
+meas tran tm_a_hl trig v(a0v) val=0.9 rise=1 targ v(ma7) val=0.9 fall=1 td=0.5n
+meas tran tm_a_lh trig v(a0v) val=0.9 fall=1 targ v(ma7) val=0.9 rise=1 td=2n
+quit
+.endc
+.end

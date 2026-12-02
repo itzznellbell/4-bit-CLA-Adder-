@@ -1,0 +1,85 @@
+* Check 1 : every gate in the library gives the right truth table
+* Neil Anthony (2025112005)
+*
+* Idea: a 4-bit counter steps through all 16 input combinations (2 ns each).
+*       For every gate we build the CORRECT answer with an ideal B-source and compare it
+*       with the real transistor-level output.  The comparison is only looked at in the last
+*       30% of each 2 ns slot, after the gate has settled.  If a gate is wrong, its error
+*       signal goes to 1 and the .meas at the bottom reports it.
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+
+.global gnd
+VDD vdd gnd DC 1.8
+
+* ---------- counter and the four input bits ----------
+* n = 0,1,2,...,15  (one step every 2 ns).  d0..d3 are its bits as 0/1 numbers.
+Bn  n  gnd V = floor(time/2n)
+Bd0 d0 gnd V = floor(V(n))    - 2*floor(V(n)/2)
+Bd1 d1 gnd V = floor(V(n)/2)  - 2*floor(V(n)/4)
+Bd2 d2 gnd V = floor(V(n)/4)  - 2*floor(V(n)/8)
+Bd3 d3 gnd V = floor(V(n)/8)  - 2*floor(V(n)/16)
+* the same bits as real 0 V / 1.8 V voltages that drive the gates
+Bi0 i0 gnd V = 1.8*V(d0)
+Bi1 i1 gnd V = 1.8*V(d1)
+Bi2 i2 gnd V = 1.8*V(d2)
+Bi3 i3 gnd V = 1.8*V(d3)
+* window = 1 only in the last 30% of every 2 ns slot
+Bwin win gnd V = ((time/2n - floor(time/2n)) > 0.7)
+
+* ---------- gates under test (unit size) ----------
+xinv   i0 y_inv                  vdd gnd inv   S=1
+xnand2 i0 i1 y_nand2             vdd gnd nand2 S=1
+xnor2  i0 i1 y_nor2              vdd gnd nor2  S=1
+xaoi21 i0 i1 i2 y_aoi21          vdd gnd aoi21 S=1
+xoai21 i0 i1 i2 y_oai21          vdd gnd oai21 S=1
+xaoi22 i0 i1 i2 i3 y_aoi22       vdd gnd aoi22 S=1
+xxor2  i0 i1 y_xor2              vdd gnd xor2  S=1
+xxnor2 i0 i1 y_xnor2             vdd gnd xnor2 S=1
+
+* ---------- the correct answers (ideal, 0 V or 1.8 V) ----------
+* (x OR y is written x + y - x*y so that it stays 0 or 1)
+Bx_inv   x_inv   gnd V = 1.8*(1 - V(d0))
+Bx_nand2 x_nand2 gnd V = 1.8*(1 - V(d0)*V(d1))
+Bx_nor2  x_nor2  gnd V = 1.8*(1 - (V(d0) + V(d1) - V(d0)*V(d1)))
+Bx_aoi21 x_aoi21 gnd V = 1.8*(1 - (V(d0)*V(d1) + V(d2) - V(d0)*V(d1)*V(d2)))
+Bx_oai21 x_oai21 gnd V = 1.8*(1 - (V(d0) + V(d1) - V(d0)*V(d1))*V(d2))
+Bx_aoi22 x_aoi22 gnd V = 1.8*(1 - (V(d0)*V(d1) + V(d2)*V(d3) - V(d0)*V(d1)*V(d2)*V(d3)))
+Bx_xor2  x_xor2  gnd V = 1.8*(V(d0) + V(d1) - 2*V(d0)*V(d1))
+Bx_xnor2 x_xnor2 gnd V = 1.8*(1 - (V(d0) + V(d1) - 2*V(d0)*V(d1)))
+
+* ---------- error signals: 1 = the real gate disagrees with the correct answer ----------
+Be_inv   e_inv   gnd V = (abs(V(y_inv)   - V(x_inv))   > 0.3) * V(win)
+Be_nand2 e_nand2 gnd V = (abs(V(y_nand2) - V(x_nand2)) > 0.3) * V(win)
+Be_nor2  e_nor2  gnd V = (abs(V(y_nor2)  - V(x_nor2))  > 0.3) * V(win)
+Be_aoi21 e_aoi21 gnd V = (abs(V(y_aoi21) - V(x_aoi21)) > 0.3) * V(win)
+Be_oai21 e_oai21 gnd V = (abs(V(y_oai21) - V(x_oai21)) > 0.3) * V(win)
+Be_aoi22 e_aoi22 gnd V = (abs(V(y_aoi22) - V(x_aoi22)) > 0.3) * V(win)
+Be_xor2  e_xor2  gnd V = (abs(V(y_xor2)  - V(x_xor2))  > 0.3) * V(win)
+Be_xnor2 e_xnor2 gnd V = (abs(V(y_xnor2) - V(x_xnor2)) > 0.3) * V(win)
+
+.control
+tran 10p 32n
+
+* the largest error value seen over the whole run (0 = never wrong, 1 = wrong at least once)
+meas tran err_inv   MAX V(e_inv)
+meas tran err_nand2 MAX V(e_nand2)
+meas tran err_nor2  MAX V(e_nor2)
+meas tran err_aoi21 MAX V(e_aoi21)
+meas tran err_oai21 MAX V(e_oai21)
+meas tran err_aoi22 MAX V(e_aoi22)
+meas tran err_xor2  MAX V(e_xor2)
+meas tran err_xnor2 MAX V(e_xnor2)
+
+let total = err_inv + err_nand2 + err_nor2 + err_aoi21 + err_oai21 + err_aoi22 + err_xor2 + err_xnor2
+if total < 0.5
+  echo "GATE CHECK: PASS - all 8 gates match their truth tables"
+else
+  echo "GATE CHECK: FAIL - look at the err_ lines above, a 1 means that gate is wrong"
+end
+
+set curplottitle=Neil-Anthony-2025112005-PartI-Q3-gate-check-aoi21-oai21
+plot V(i0)+6 V(i1)+4 V(i2)+2 V(y_aoi21)-2 V(y_oai21)-4 xlabel 'Time (s)' ylabel 'Voltage (V), traces offset for clarity'
+.endc
+.end

@@ -1,0 +1,76 @@
+* POST-LAYOUT version (adder = extracted Magic layout, cla_x.cir) of: Measurement 5 : energy and average power of the combinational CLA (pre-layout)
+* Neil Anthony (2025112005)
+*
+* Worst-case activity: A = 1111, B = 0000 and C0 toggles every cycle.  Every carry and every
+* sum bit then switches twice per cycle (this is the project's vector).
+*
+* The adder and its five load inverters are on their OWN supply  Vcore  so that we measure only
+* them.  The input buffers (which stand in for the flip-flops) are on the normal supply VDD and
+* are NOT counted.
+*
+*   Pavg = VDD/T * integral of I(Vcore) dt  over a whole number of cycles  =  VDD * average current
+*   Energy per cycle E = Pavg * T      (does not depend on the clock frequency)
+*
+* T is chosen here as 2 ns just to get a clean measurement.  The project asks for Pavg AT fmax,
+* with the flip-flops and post-layout, so this file gives a first, pre-layout core-only number.
+* Since dynamic power is E*f, you can rescale it to any frequency:  P(f) = E * f.
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include cla_x.cir
+
+.global gnd
+VDD  vdd  gnd DC 1.8
+Vcore vddc gnd DC 1.8
+
+* A = 1111, B = 0000 fixed;  C0 is a 2 ns clock (low 1 ns, high 1 ns), first rising edge at 1 ns
+Via0 ia0 gnd DC 1.8
+Via1 ia1 gnd DC 1.8
+Via2 ia2 gnd DC 1.8
+Via3 ia3 gnd DC 1.8
+Vib0 ib0 gnd DC 0
+Vib1 ib1 gnd DC 0
+Vib2 ib2 gnd DC 0
+Vib3 ib3 gnd DC 0
+Vic0 ic0 gnd pulse (0 1.8 1n 0.1n 0.1n 0.9n 2n)
+
+* input buffers on the normal supply (not counted)
+xba0 ia0 a0 vdd gnd buf2
+xba1 ia1 a1 vdd gnd buf2
+xba2 ia2 a2 vdd gnd buf2
+xba3 ia3 a3 vdd gnd buf2
+xbb0 ib0 b0 vdd gnd buf2
+xbb1 ib1 b1 vdd gnd buf2
+xbb2 ib2 b2 vdd gnd buf2
+xbb3 ib3 b3 vdd gnd buf2
+xbc0 ic0 c0 vdd gnd buf2
+
+* adder + loads on the core supply (counted)
+xdut a0 a1 a2 a3 b0 b1 b2 b3 c0 s0 s1 s2 s3 cout vddc gnd cla_x
+xl0 s0   l0 vddc gnd inv S=1
+xl1 s1   l1 vddc gnd inv S=1
+xl2 s2   l2 vddc gnd inv S=1
+xl3 s3   l3 vddc gnd inv S=1
+xl4 cout l4 vddc gnd inv S=1
+
+.control
+* 12 cycles; the first 2 cycles are thrown away (circuit settling), the next 10 are measured
+tran 5p 26n
+
+* I(Vcore) is negative when the supply delivers current, so flip the sign
+meas tran iavg AVG I(Vcore) FROM=4n TO=24n
+let pavg = -1.8*iavg
+let energy = pavg*2n
+
+let pavg_uW = pavg*1e6
+let energy_fJ = energy*1e15
+echo "Average power at T = 2 ns (500 MHz), core only, worst-case activity (uW):"
+print pavg_uW
+echo "Energy per cycle (fJ):"
+print energy_fJ
+
+set curplottitle=Neil-Anthony-2025112005-PartI-Q11-post-layout-cla-power
+plot -I(Vcore) xlimit 3n 9n xlabel 'Time (s)' ylabel 'Core supply current (A)'
+hardcopy cla_power_plot.ps -I(Vcore) xlimit 3n 9n xlabel 'Time (s)' ylabel 'Core supply current (A)'
+.endc
+.end

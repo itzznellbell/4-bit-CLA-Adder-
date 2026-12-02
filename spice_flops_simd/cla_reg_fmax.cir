@@ -1,0 +1,216 @@
+* Step 6 : fastest working clock of the full registered circuit (fmax) by sweeping the clock period
+* Neil Anthony (2025112005)
+*
+* Same circuit and checking method as cla_reg_function.cir (read its header first). What is new:
+*   (1) the clock period T_p is swept downwards; for every T the whole test is run and the five outputs are
+*       compared with the expected sum in every cycle. T "works" when no output is ever wrong.
+*   (2) the vector sequence is made of
+*         the first 16 cycles = 'stress vectors' (A,B,C0), each one applied after the previous one:
+*             (4,0,0)->(15,9,0)  (5,1,0)->(15,9,0)  (5,1,1)->(7,1,0)  (13,1,1)->(7,1,0)  (6,7,0)->(13,9,1)
+*                 = the slowest transitions found by the search before layout (several inputs change together; s3 is last)
+*             (15,0,0)->(15,0,1)->(15,0,0)       = C0 rises/falls, the spec's step-9 vector
+*             (14,1,0)->(15,1,0)->(14,1,0)       = A0 rises/falls, the single-input chain of the pre-layout run
+*         then 256 more vectors in a scrambled order, n = (6 q^2 + 101 q + 7) mod 512 for q = 0..255.
+*         (A polynomial a q^2 + b q + c mod 2^k with a even and b odd never repeats a value, and the step between
+*          consecutive vectors keeps changing, so the transitions between vectors are very varied.)
+*   (3) two phases: coarse (20 ps steps), then fine (2 ps steps) over the last 20 ps before the first failure.
+*
+* The ONLY thing that can go wrong when the clock is too fast is that a value is not ready (setup violation) or an
+* old value is not held long enough (hold) - both show up as a wrong output flip-flop value, so "no wrong output over
+* all 16+256 vectors" is a direct, circuit-level definition of "operates correctly".
+*
+* Same assumptions as cla_reg_function.cir (c0 through a flop, cout loaded like the sums, NQ = 1, ideal clock).
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include cla4_n2.cir
+.include dff_tspc.cir
+
+.param T_p=1n NV=272 NQ=1 LOADCOUT=1
+.global gnd
+VDD  vdd gnd DC 1.8
+Vcore vc gnd DC 1.8
+
+Vclk clk gnd pulse (0 1.8 {2*T_p - 0.05n} 0.1n 0.1n {T_p/2 - 0.1n} {T_p})
+
+Bcy  cy gnd V = time/{T_p}
+
+* ---- vector number -> (A,B,C0) for 's' ----
+Bsi  si gnd V = max(floor(V(cy) - 0.5) - 1, 0)
+Bsq  sq gnd V = max(V(si) - 16, 0)
+Bsx  sx gnd V = 6*V(sq)*V(sq) + 101*V(sq) + 7
+Bsn  sn gnd V = V(sx) - 512*floor(V(sx)/512)
+Bssp ssp gnd V = (V(si) < 15.5)
+Bsa  sa gnd V = V(ssp)*((abs(V(si)-0)<0.5)*4+(abs(V(si)-1)<0.5)*15+(abs(V(si)-2)<0.5)*5+(abs(V(si)-3)<0.5)*15+(abs(V(si)-4)<0.5)*5+(abs(V(si)-5)<0.5)*7+(abs(V(si)-6)<0.5)*13+(abs(V(si)-7)<0.5)*7+(abs(V(si)-8)<0.5)*6+(abs(V(si)-9)<0.5)*13+(abs(V(si)-10)<0.5)*15+(abs(V(si)-11)<0.5)*15+(abs(V(si)-12)<0.5)*15+(abs(V(si)-13)<0.5)*14+(abs(V(si)-14)<0.5)*15+(abs(V(si)-15)<0.5)*14) + (1-V(ssp))*(V(sn) - 16*floor(V(sn)/16))
+Bsb  sb gnd V = V(ssp)*((abs(V(si)-0)<0.5)*0+(abs(V(si)-1)<0.5)*9+(abs(V(si)-2)<0.5)*1+(abs(V(si)-3)<0.5)*9+(abs(V(si)-4)<0.5)*1+(abs(V(si)-5)<0.5)*1+(abs(V(si)-6)<0.5)*1+(abs(V(si)-7)<0.5)*1+(abs(V(si)-8)<0.5)*7+(abs(V(si)-9)<0.5)*9+(abs(V(si)-10)<0.5)*0+(abs(V(si)-11)<0.5)*0+(abs(V(si)-12)<0.5)*0+(abs(V(si)-13)<0.5)*1+(abs(V(si)-14)<0.5)*1+(abs(V(si)-15)<0.5)*1) + (1-V(ssp))*(floor(V(sn)/16) - 16*floor(V(sn)/256))
+Bsc  sc gnd V = V(ssp)*((abs(V(si)-0)<0.5)*0+(abs(V(si)-1)<0.5)*0+(abs(V(si)-2)<0.5)*0+(abs(V(si)-3)<0.5)*0+(abs(V(si)-4)<0.5)*1+(abs(V(si)-5)<0.5)*0+(abs(V(si)-6)<0.5)*1+(abs(V(si)-7)<0.5)*0+(abs(V(si)-8)<0.5)*0+(abs(V(si)-9)<0.5)*1+(abs(V(si)-10)<0.5)*0+(abs(V(si)-11)<0.5)*1+(abs(V(si)-12)<0.5)*0+(abs(V(si)-13)<0.5)*0+(abs(V(si)-14)<0.5)*0+(abs(V(si)-15)<0.5)*0) + (1-V(ssp))*floor(V(sn)/256)
+
+Ba0 a0i gnd V = 1.8*(floor(V(sa)/1) - 2*floor(V(sa)/2))
+Ba1 a1i gnd V = 1.8*(floor(V(sa)/2) - 2*floor(V(sa)/4))
+Ba2 a2i gnd V = 1.8*(floor(V(sa)/4) - 2*floor(V(sa)/8))
+Ba3 a3i gnd V = 1.8*(floor(V(sa)/8) - 2*floor(V(sa)/16))
+Bb0 b0i gnd V = 1.8*(floor(V(sb)/1) - 2*floor(V(sb)/2))
+Bb1 b1i gnd V = 1.8*(floor(V(sb)/2) - 2*floor(V(sb)/4))
+Bb2 b2i gnd V = 1.8*(floor(V(sb)/4) - 2*floor(V(sb)/8))
+Bb3 b3i gnd V = 1.8*(floor(V(sb)/8) - 2*floor(V(sb)/16))
+Bc0 c0i gnd V = 1.8*V(sc)
+
+* ---------- the circuit ----------
+xba0 a0i a0d vdd gnd buf2
+xfa0 a0d clk qa0 vc gnd dff_tspc S=1
+xba1 a1i a1d vdd gnd buf2
+xfa1 a1d clk qa1 vc gnd dff_tspc S=1
+xba2 a2i a2d vdd gnd buf2
+xfa2 a2d clk qa2 vc gnd dff_tspc S=1
+xba3 a3i a3d vdd gnd buf2
+xfa3 a3d clk qa3 vc gnd dff_tspc S=1
+xbb0 b0i b0d vdd gnd buf2
+xfb0 b0d clk qb0 vc gnd dff_tspc S=1
+xbb1 b1i b1d vdd gnd buf2
+xfb1 b1d clk qb1 vc gnd dff_tspc S=1
+xbb2 b2i b2d vdd gnd buf2
+xfb2 b2d clk qb2 vc gnd dff_tspc S=1
+xbb3 b3i b3d vdd gnd buf2
+xfb3 b3d clk qb3 vc gnd dff_tspc S=1
+xbc0 c0i c0d vdd gnd buf2
+xfc0 c0d clk qc0 vc gnd dff_tspc S=1
+xcla qa0 qa1 qa2 qa3 qb0 qb1 qb2 qb3 qc0 s0 s1 s2 s3 cout vc gnd cla4 SI=0.8 SX=0.8 SC=1
+
+xfs0 s0 clk qs0 vc gnd dff_tspc S=1
+xqs0 qs0 lqs0 vc gnd inv S={NQ}
+xfs1 s1 clk qs1 vc gnd dff_tspc S=1
+xqs1 qs1 lqs1 vc gnd inv S={NQ}
+xfs2 s2 clk qs2 vc gnd dff_tspc S=1
+xqs2 qs2 lqs2 vc gnd inv S={NQ}
+xfs3 s3 clk qs3 vc gnd dff_tspc S=1
+xqs3 qs3 lqs3 vc gnd inv S={NQ}
+xfcout cout clk qcout vc gnd dff_tspc S=1
+xqcout qcout lqcout vc gnd inv S={NQ}
+xls0 s0 ls0 vc gnd inv S=1
+xls1 s1 ls1 vc gnd inv S=1
+xls2 s2 ls2 vc gnd inv S=1
+xls3 s3 ls3 vc gnd inv S=1
+xlcout cout lcout vc gnd inv S={LOADCOUT}
+
+* ---------- expected answer: sum of the vector captured two edges ago ----------
+Bke ke gnd V = floor(V(cy)) - 3
+* ---- vector number -> (A,B,C0) for 'e' ----
+Bei  ei gnd V = max(V(ke), 0)
+Beq  eq gnd V = max(V(ei) - 16, 0)
+Bex  ex gnd V = 6*V(eq)*V(eq) + 101*V(eq) + 7
+Ben  en gnd V = V(ex) - 512*floor(V(ex)/512)
+Besp esp gnd V = (V(ei) < 15.5)
+Bea  ea gnd V = V(esp)*((abs(V(ei)-0)<0.5)*4+(abs(V(ei)-1)<0.5)*15+(abs(V(ei)-2)<0.5)*5+(abs(V(ei)-3)<0.5)*15+(abs(V(ei)-4)<0.5)*5+(abs(V(ei)-5)<0.5)*7+(abs(V(ei)-6)<0.5)*13+(abs(V(ei)-7)<0.5)*7+(abs(V(ei)-8)<0.5)*6+(abs(V(ei)-9)<0.5)*13+(abs(V(ei)-10)<0.5)*15+(abs(V(ei)-11)<0.5)*15+(abs(V(ei)-12)<0.5)*15+(abs(V(ei)-13)<0.5)*14+(abs(V(ei)-14)<0.5)*15+(abs(V(ei)-15)<0.5)*14) + (1-V(esp))*(V(en) - 16*floor(V(en)/16))
+Beb  eb gnd V = V(esp)*((abs(V(ei)-0)<0.5)*0+(abs(V(ei)-1)<0.5)*9+(abs(V(ei)-2)<0.5)*1+(abs(V(ei)-3)<0.5)*9+(abs(V(ei)-4)<0.5)*1+(abs(V(ei)-5)<0.5)*1+(abs(V(ei)-6)<0.5)*1+(abs(V(ei)-7)<0.5)*1+(abs(V(ei)-8)<0.5)*7+(abs(V(ei)-9)<0.5)*9+(abs(V(ei)-10)<0.5)*0+(abs(V(ei)-11)<0.5)*0+(abs(V(ei)-12)<0.5)*0+(abs(V(ei)-13)<0.5)*1+(abs(V(ei)-14)<0.5)*1+(abs(V(ei)-15)<0.5)*1) + (1-V(esp))*(floor(V(en)/16) - 16*floor(V(en)/256))
+Bec  ec gnd V = V(esp)*((abs(V(ei)-0)<0.5)*0+(abs(V(ei)-1)<0.5)*0+(abs(V(ei)-2)<0.5)*0+(abs(V(ei)-3)<0.5)*0+(abs(V(ei)-4)<0.5)*1+(abs(V(ei)-5)<0.5)*0+(abs(V(ei)-6)<0.5)*1+(abs(V(ei)-7)<0.5)*0+(abs(V(ei)-8)<0.5)*0+(abs(V(ei)-9)<0.5)*1+(abs(V(ei)-10)<0.5)*0+(abs(V(ei)-11)<0.5)*1+(abs(V(ei)-12)<0.5)*0+(abs(V(ei)-13)<0.5)*0+(abs(V(ei)-14)<0.5)*0+(abs(V(ei)-15)<0.5)*0) + (1-V(esp))*floor(V(en)/256)
+
+Btot tot gnd V = V(ea) + V(eb) + V(ec)
+Bx0 x0 gnd V = 1.8*(floor(V(tot)/1) - 2*floor(V(tot)/2))
+Bx1 x1 gnd V = 1.8*(floor(V(tot)/2) - 2*floor(V(tot)/4))
+Bx2 x2 gnd V = 1.8*(floor(V(tot)/4) - 2*floor(V(tot)/8))
+Bx3 x3 gnd V = 1.8*(floor(V(tot)/8) - 2*floor(V(tot)/16))
+Bx4 x4 gnd V = 1.8*floor(V(tot)/16)
+Bph  ph gnd V = V(cy) - floor(V(cy))
+Bwin win gnd V = (V(ph) > 0.6) * (V(ph) < 0.95) * (V(ke) > -0.5) * (V(ke) < {NV} - 0.5)
+Be0 e0 gnd V = (abs(V(qs0) - V(x0)) > 0.3) * V(win)
+Be1 e1 gnd V = (abs(V(qs1) - V(x1)) > 0.3) * V(win)
+Be2 e2 gnd V = (abs(V(qs2) - V(x2)) > 0.3) * V(win)
+Be3 e3 gnd V = (abs(V(qs3) - V(x3)) > 0.3) * V(win)
+Be4 e4 gnd V = (abs(V(qcout) - V(x4)) > 0.3) * V(win)
+.control
+* numbers that must survive from one run to the next are created here, BEFORE the first simulation
+* (ngspice forgets vectors that are created after a run when the next run starts)
+let nv = 272
+let k = 0
+let cstop = 0
+let fstop = 0
+let tpass = 0
+let tmin = 0
+let t0 = 1100
+
+
+echo "PHASE 1 (coarse, 20 ps steps): T(ps)   wrong-output flags   result"
+let k = 0
+let cstop = 0
+while k <= 15
+  let tps = 1100 - 20*k
+  let tsec = tps*1e-12
+  alterparam T_p = $&tsec
+  reset
+  let tstop = (nv + 4)*tsec
+  tran 10p $&tstop 0 10p
+  meas tran er0 MAX V(e0)
+  meas tran er1 MAX V(e1)
+  meas tran er2 MAX V(e2)
+  meas tran er3 MAX V(e3)
+  meas tran er4 MAX V(e4)
+  meas tran wint INTEG V(win) FROM=0 TO=$&tstop
+  let errtot = er0 + er1 + er2 + er3 + er4
+  let winexp = nv*0.35*tsec
+  let res = 0
+  if errtot < 0.5
+    let res = 1
+  end
+  if abs(wint/winexp - 1) > 0.05
+    let res = -1
+  end
+  if cstop = 0
+    if res = 1
+      let tpass = tps
+    else
+      let cstop = 1
+    end
+  end
+  echo "$&tps    $&errtot    $&res"
+  let k = k + 1
+end
+
+echo "coarse result: smallest period that works with every larger one also working = $&tpass ps   (res: 1 = ok, 0 = wrong output, -1 = checker broken)"
+let t0 = tpass
+
+echo "PHASE 2 (fine, 2 ps steps): T(ps)   wrong-output flags   result"
+let k = 0
+let fstop = 0
+while k <= 10
+  let tps = t0 - 2*k
+  let tsec = tps*1e-12
+  alterparam T_p = $&tsec
+  reset
+  let tstop = (nv + 4)*tsec
+  tran 10p $&tstop 0 10p
+  meas tran er0 MAX V(e0)
+  meas tran er1 MAX V(e1)
+  meas tran er2 MAX V(e2)
+  meas tran er3 MAX V(e3)
+  meas tran er4 MAX V(e4)
+  meas tran wint INTEG V(win) FROM=0 TO=$&tstop
+  let errtot = er0 + er1 + er2 + er3 + er4
+  let winexp = nv*0.35*tsec
+  let res = 0
+  if errtot < 0.5
+    let res = 1
+  end
+  if abs(wint/winexp - 1) > 0.05
+    let res = -1
+  end
+  if fstop = 0
+    if res = 1
+      let tmin = tps
+    else
+      let fstop = 1
+    end
+  end
+  echo "$&tps    $&errtot    $&res"
+  let k = k + 1
+end
+
+
+echo ""
+if tmin = 0
+  echo "no period worked - widen the sweep"
+else
+  let fmax = 1e3/tmin
+  echo "SMALLEST WORKING CLOCK PERIOD = $&tmin ps   ->   fmax = $&fmax GHz"
+end
+.endc
+.end

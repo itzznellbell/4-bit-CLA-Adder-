@@ -1,0 +1,132 @@
+* Measurement 4 : sizing sweep of the CLA  (SI, SX, SC)   - 48 runs, takes about 50 s
+* Neil Anthony (2025112005)
+*
+* Same circuit, same two vectors and same measurements as cla_delay.cir, but run many times with
+* different transistor sizes and the result of each run printed as one line of a table.
+*
+*   SI = size of all internal gates (everything that is not an output gate)
+*   SX = size of the five output gates (s0, s1, s2, s3, cout)
+*   SC = size of the inverter that makes c0n (it drives three gates, so it may want to be bigger)
+*   (sizes below 0.8 are not allowed: the inverters inside the XOR would get narrower than 4 lambda = 0.36 um)
+*   (size 1 = unit: Wn = 0.9 um / Wp = 1.8 um for an inverter; stacked transistors get wider, see cla_gates.cir)
+*
+* Output columns:  SI  SX  SC   tpd_C0 (ps)   tpd_A0 (ps)   worst of the two (ps)
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include cla4_n2.cir
+
+.global gnd
+VDD vdd gnd DC 1.8
+
+.param si_p = 1
+.param sx_p = 1
+.param sc_p = 1
+
+* ---------- ideal stimulus: identical to cla_delay.cir ----------
+Via0 ia0 gnd pwl (0 1.8  6n 1.8  6.1n 0  9n 0  9.1n 1.8  12n 1.8  12.1n 0  15n 0)
+Via1 ia1 gnd DC 1.8
+Via2 ia2 gnd DC 1.8
+Via3 ia3 gnd DC 1.8
+Vib0 ib0 gnd pwl (0 0  6n 0  6.1n 1.8  15n 1.8)
+Vib1 ib1 gnd DC 0
+Vib2 ib2 gnd DC 0
+Vib3 ib3 gnd DC 0
+Vic0 ic0 gnd pwl (0 0  1n 0  1.1n 1.8  4n 1.8  4.1n 0  15n 0)
+
+xba0 ia0 a0 vdd gnd buf2
+xba1 ia1 a1 vdd gnd buf2
+xba2 ia2 a2 vdd gnd buf2
+xba3 ia3 a3 vdd gnd buf2
+xbb0 ib0 b0 vdd gnd buf2
+xbb1 ib1 b1 vdd gnd buf2
+xbb2 ib2 b2 vdd gnd buf2
+xbb3 ib3 b3 vdd gnd buf2
+xbc0 ic0 c0 vdd gnd buf2
+
+xdut a0 a1 a2 a3 b0 b1 b2 b3 c0 s0 s1 s2 s3 cout vdd gnd cla4 SI={si_p} SX={sx_p} SC={sc_p}
+
+xl0 s0   l0 vdd gnd inv S=1
+xl1 s1   l1 vdd gnd inv S=1
+xl2 s2   l2 vdd gnd inv S=1
+xl3 s3   l3 vdd gnd inv S=1
+xl4 cout l4 vdd gnd inv S=1
+
+.control
+* the combinations to try (one entry per run, the three lists are read together)
+compose siv values 0.8 0.8 0.8 0.8 0.8 0.8 0.8 0.8 0.8 0.8 0.8 0.8 1 1 1 1 1 1 1 1 1 1 1 1 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.25 1.5 1.5 1.5 1.5 1.5 1.5 1.5 1.5 1.5 1.5 1.5 1.5
+compose sxv values 0.8 0.8 0.8 1 1 1 1.25 1.25 1.25 1.5 1.5 1.5 0.8 0.8 0.8 1 1 1 1.25 1.25 1.25 1.5 1.5 1.5 0.8 0.8 0.8 1 1 1 1.25 1.25 1.25 1.5 1.5 1.5 0.8 0.8 0.8 1 1 1 1.25 1.25 1.25 1.5 1.5 1.5
+compose scv values 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2 1 1.5 2
+let nrun = length(siv)
+
+echo "   SI    SX    SC    tpd_C0   tpd_A0   worst   (ps)"
+let k = 0
+while k < nrun
+  let si = siv[k]
+  let sx = sxv[k]
+  let sc = scv[k]
+  alterparam si_p = $&si
+  alterparam sx_p = $&sx
+  alterparam sc_p = $&sc
+  reset
+  tran 5p 15n
+
+  * ---- C0 vector ----
+  meas tran c0_s0_hl  TRIG V(c0) VAL=0.9 RISE=1 TD=0.5n TARG V(s0)   VAL=0.9 FALL=1 TD=0.5n
+  meas tran c0_s1_hl  TRIG V(c0) VAL=0.9 RISE=1 TD=0.5n TARG V(s1)   VAL=0.9 FALL=1 TD=0.5n
+  meas tran c0_s2_hl  TRIG V(c0) VAL=0.9 RISE=1 TD=0.5n TARG V(s2)   VAL=0.9 FALL=1 TD=0.5n
+  meas tran c0_s3_hl  TRIG V(c0) VAL=0.9 RISE=1 TD=0.5n TARG V(s3)   VAL=0.9 FALL=1 TD=0.5n
+  meas tran c0_co_lh  TRIG V(c0) VAL=0.9 RISE=1 TD=0.5n TARG V(cout) VAL=0.9 RISE=1 TD=0.5n
+  meas tran c0_s0_lh  TRIG V(c0) VAL=0.9 FALL=1 TD=3n   TARG V(s0)   VAL=0.9 RISE=1 TD=3n
+  meas tran c0_s1_lh  TRIG V(c0) VAL=0.9 FALL=1 TD=3n   TARG V(s1)   VAL=0.9 RISE=1 TD=3n
+  meas tran c0_s2_lh  TRIG V(c0) VAL=0.9 FALL=1 TD=3n   TARG V(s2)   VAL=0.9 RISE=1 TD=3n
+  meas tran c0_s3_lh  TRIG V(c0) VAL=0.9 FALL=1 TD=3n   TARG V(s3)   VAL=0.9 RISE=1 TD=3n
+  meas tran c0_co_hl  TRIG V(c0) VAL=0.9 FALL=1 TD=3n   TARG V(cout) VAL=0.9 FALL=1 TD=3n
+  * ---- A0 vector ----
+  meas tran a0_s0_hl  TRIG V(a0) VAL=0.9 RISE=1 TD=8n   TARG V(s0)   VAL=0.9 FALL=1 TD=8n
+  meas tran a0_s1_hl  TRIG V(a0) VAL=0.9 RISE=1 TD=8n   TARG V(s1)   VAL=0.9 FALL=1 TD=8n
+  meas tran a0_s2_hl  TRIG V(a0) VAL=0.9 RISE=1 TD=8n   TARG V(s2)   VAL=0.9 FALL=1 TD=8n
+  meas tran a0_s3_hl  TRIG V(a0) VAL=0.9 RISE=1 TD=8n   TARG V(s3)   VAL=0.9 FALL=1 TD=8n
+  meas tran a0_co_lh  TRIG V(a0) VAL=0.9 RISE=1 TD=8n   TARG V(cout) VAL=0.9 RISE=1 TD=8n
+  meas tran a0_s0_lh  TRIG V(a0) VAL=0.9 FALL=1 TD=11n  TARG V(s0)   VAL=0.9 RISE=1 TD=11n
+  meas tran a0_s1_lh  TRIG V(a0) VAL=0.9 FALL=1 TD=11n  TARG V(s1)   VAL=0.9 RISE=1 TD=11n
+  meas tran a0_s2_lh  TRIG V(a0) VAL=0.9 FALL=1 TD=11n  TARG V(s2)   VAL=0.9 RISE=1 TD=11n
+  meas tran a0_s3_lh  TRIG V(a0) VAL=0.9 FALL=1 TD=11n  TARG V(s3)   VAL=0.9 RISE=1 TD=11n
+  meas tran a0_co_hl  TRIG V(a0) VAL=0.9 FALL=1 TD=11n  TARG V(cout) VAL=0.9 FALL=1 TD=11n
+
+  let vc0 = vector(10)
+  let vc0[0] = c0_s0_hl
+  let vc0[1] = c0_s1_hl
+  let vc0[2] = c0_s2_hl
+  let vc0[3] = c0_s3_hl
+  let vc0[4] = c0_co_lh
+  let vc0[5] = c0_s0_lh
+  let vc0[6] = c0_s1_lh
+  let vc0[7] = c0_s2_lh
+  let vc0[8] = c0_s3_lh
+  let vc0[9] = c0_co_hl
+  let tpd_c0 = vecmax(vc0)*1e12
+
+  let va0 = vector(10)
+  let va0[0] = a0_s0_hl
+  let va0[1] = a0_s1_hl
+  let va0[2] = a0_s2_hl
+  let va0[3] = a0_s3_hl
+  let va0[4] = a0_co_lh
+  let va0[5] = a0_s0_lh
+  let va0[6] = a0_s1_lh
+  let va0[7] = a0_s2_lh
+  let va0[8] = a0_s3_lh
+  let va0[9] = a0_co_hl
+  let tpd_a0 = vecmax(va0)*1e12
+
+  let worst = tpd_c0
+  if tpd_a0 > tpd_c0
+    let worst = tpd_a0
+  end
+
+  echo "$&si  $&sx  $&sc   $&tpd_c0   $&tpd_a0   $&worst"
+  let k = k + 1
+end
+.endc
+.end

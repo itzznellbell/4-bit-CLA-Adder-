@@ -1,0 +1,128 @@
+* POST-LAYOUT version (input flops + CLA + output flops = extracted Magic layout, core_x.cir) of: Step 5 : the FULL registered circuit of Fig. 1(i) - function check on all 512 input combinations
+* Neil Anthony (2025112005)
+*
+*   a[3:0], b[3:0], c0 --> [input flip-flops] --> 4-bit CLA --> s[3:0], cout --> [output flip-flops]
+*   every sum bit and cout also drives a unit inverter (Wn = 0.9 um, Wp = 1.8 um, L = 0.18 um) as the spec requires.
+*
+* Timing plan (T = clock period, set by T_p; edges are 50 % crossings):
+*      clock rises at  2T, 3T, 4T, ...   (high for T/2, low for T/2)
+*      input vector k is applied at (k+1.5)T, i.e. on the FALLING clock edge, so it is stable T/2 before
+*      the rising edge E_k = (k+2)T that the input flip-flops capture it with.
+*      The adder works during the next cycle, the output flip-flops capture the result at E_(k+1),
+*      so the answer to vector k appears at the outputs right after (k+3)T and is held for one cycle.
+*
+* Vectors: n = 0, 1, 2 ... 511 -> A = n mod 16, B = (n div 16) mod 16, C0 = n div 256.  That is EVERY combination
+* of the 9 inputs, exactly once, so this is an exhaustive functional check of the whole circuit.
+*
+* Check: in the last 40 % of every cycle (0.6T .. 0.95T after an edge) the five output-flop Q's must equal
+* the bits of A+B+C0 of the vector captured two edges earlier.  Any wrong bit in any window gives err = 1.
+*
+* ASSUMPTIONS (change here if the course says otherwise):
+*   - c0 also goes through an input flip-flop
+*   - cout drives the same unit load inverter as the sums (LOADCOUT = 1; set 0 to remove it)
+*   - each output-flop Q drives one unit inverter (NQ = 1); the input flops drive the real adder gates
+*   - the clock is an ideal source (no clock tree / buffer power is counted)
+* Supplies: the circuit under test (flops + adder + loads) is on 'vc' (own source, so its power can be measured
+* later); the stimulus buffers are on 'vdd'.
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include core_x.cir
+
+.param T_p=2n NQ=1 LOADCOUT=1
+.global gnd
+VDD  vdd gnd DC 1.8
+Vcore vc gnd DC 1.8
+
+* ---------- clock (50 % crossings of the rising edge at 2T, 3T, ...) ----------
+Vclk clk gnd pulse (0 1.8 {2*T_p - 0.05n} 0.1n 0.1n {T_p/2 - 0.1n} {T_p})
+
+* ---------- stimulus: vector number as a function of time ----------
+Bcy  cy gnd V = time/{T_p}
+* w = number of the vector that is applied now (vector k starts at (k+1.5)T);  n = w, clipped at 0 and wrapped at 512
+Bw   w  gnd V = max(floor(V(cy) - 0.5) - 1, 0)
+Bn   n  gnd V = V(w) - 512*floor(V(w)/512)
+Bav  av gnd V = V(n) - 16*floor(V(n)/16)
+Bbv  bv gnd V = floor(V(n)/16) - 16*floor(V(n)/256)
+Bcv  cv gnd V = floor(V(n)/256)
+
+Ba0 a0i gnd V = 1.8*(floor(V(av)/1) - 2*floor(V(av)/2))
+Ba1 a1i gnd V = 1.8*(floor(V(av)/2) - 2*floor(V(av)/4))
+Ba2 a2i gnd V = 1.8*(floor(V(av)/4) - 2*floor(V(av)/8))
+Ba3 a3i gnd V = 1.8*(floor(V(av)/8) - 2*floor(V(av)/16))
+Bb0 b0i gnd V = 1.8*(floor(V(bv)/1) - 2*floor(V(bv)/2))
+Bb1 b1i gnd V = 1.8*(floor(V(bv)/2) - 2*floor(V(bv)/4))
+Bb2 b2i gnd V = 1.8*(floor(V(bv)/4) - 2*floor(V(bv)/8))
+Bb3 b3i gnd V = 1.8*(floor(V(bv)/8) - 2*floor(V(bv)/16))
+Bc0 c0i gnd V = 1.8*V(cv)
+
+* ---------- the circuit ----------
+xba0 a0i a0d vdd gnd buf2
+xba1 a1i a1d vdd gnd buf2
+xba2 a2i a2d vdd gnd buf2
+xba3 a3i a3d vdd gnd buf2
+xbb0 b0i b0d vdd gnd buf2
+xbb1 b1i b1d vdd gnd buf2
+xbb2 b2i b2d vdd gnd buf2
+xbb3 b3i b3d vdd gnd buf2
+xbc0 c0i c0d vdd gnd buf2
+xcore a0d a1d a2d a3d b0d b1d b2d b3d c0d clk qs0 qs1 qs2 qs3 qcout s0 s1 s2 s3 cout vc vc vc gnd core_x
+
+xqs0 qs0 lqs0 vc gnd inv S={NQ}
+xqs1 qs1 lqs1 vc gnd inv S={NQ}
+xqs2 qs2 lqs2 vc gnd inv S={NQ}
+xqs3 qs3 lqs3 vc gnd inv S={NQ}
+xqcout qcout lqcout vc gnd inv S={NQ}
+xls0 s0 ls0 vc gnd inv S=1
+xls1 s1 ls1 vc gnd inv S=1
+xls2 s2 ls2 vc gnd inv S=1
+xls3 s3 ls3 vc gnd inv S=1
+xlcout cout lcout vc gnd inv S={LOADCOUT}
+
+* ---------- expected answer: sum of the vector captured two edges ago ----------
+* vector number being checked right now (cycle floor(t/T) = k+3 for vector k):
+Bk   ke gnd V = floor(V(cy)) - 3
+Bke  nev gnd V = max(V(ke), 0)
+Bea  ea gnd V = V(nev) - 16*floor(V(nev)/16)
+Beb  eb gnd V = floor(V(nev)/16) - 16*floor(V(nev)/256)
+Bec  ec gnd V = floor(V(nev)/256)
+Bsum sm gnd V = V(ea) + V(eb) + V(ec)
+
+Bx0 x0 gnd V = 1.8*(floor(V(sm)/1) - 2*floor(V(sm)/2))
+Bx1 x1 gnd V = 1.8*(floor(V(sm)/2) - 2*floor(V(sm)/4))
+Bx2 x2 gnd V = 1.8*(floor(V(sm)/4) - 2*floor(V(sm)/8))
+Bx3 x3 gnd V = 1.8*(floor(V(sm)/8) - 2*floor(V(sm)/16))
+Bx4 x4 gnd V = 1.8*floor(V(sm)/16)
+
+* window: last part of every cycle, only for vectors 0..511
+Bph  ph gnd V = V(cy) - floor(V(cy))
+Bwin win gnd V = (V(ph) > 0.6) * (V(ph) < 0.95) * (V(ke) > -0.5) * (V(ke) < 511.5)
+
+Be0 e0 gnd V = (abs(V(qs0) - V(x0)) > 0.3) * V(win)
+Be1 e1 gnd V = (abs(V(qs1) - V(x1)) > 0.3) * V(win)
+Be2 e2 gnd V = (abs(V(qs2) - V(x2)) > 0.3) * V(win)
+Be3 e3 gnd V = (abs(V(qs3) - V(x3)) > 0.3) * V(win)
+Be4 e4 gnd V = (abs(V(qcout) - V(x4)) > 0.3) * V(win)
+
+.control
+* 515 cycles + a little: stop time = 516 * T_p  (T_p = 2 ns -> 1032 ns). If you change T_p, change this too.
+tran 20p 1032n 0 20p
+
+meas tran err_s0   MAX V(e0)
+meas tran err_s1   MAX V(e1)
+meas tran err_s2   MAX V(e2)
+meas tran err_s3   MAX V(e3)
+meas tran err_cout MAX V(e4)
+meas tran windows_checked INTEG V(win) FROM=0 TO=1032n
+
+let total = err_s0 + err_s1 + err_s2 + err_s3 + err_cout
+if total < 0.5
+  echo "FULL CIRCUIT FUNCTION CHECK: PASS - all 512 input combinations give the right sum and cout"
+else
+  echo "FULL CIRCUIT FUNCTION CHECK: FAIL - see which err_ above is 1"
+end
+
+set curplottitle=Neil-Anthony-2025112005-PartI-Q8-post-layout-full-circuit-function
+hardcopy full_function_plot.ps V(clk)+12 V(a0d)+10 V(qa0)+8 V(s3)+6 V(qs3)+4 V(x3)+2 xlimit 4n 24n xlabel 'Time (s)' ylabel 'Voltage (V), traces offset for clarity'
+.endc
+.end

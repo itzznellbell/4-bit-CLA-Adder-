@@ -1,0 +1,129 @@
+* Measurement 6 : hold time of the TSPC flip-flop
+* Neil Anthony (2025112005)
+*
+* Hold time = how long AFTER the clock edge the data must stay unchanged so that the flip-flop still keeps
+* the value it had AT the edge. Both times are taken at the 50% points:   th = t(D 50%) - t(clock 50%)
+* (th positive: D changes after the clock edge.  th negative: D changes before it.)
+*
+* Method: like the setup test, the same experiment is repeated with the D change moved closer and closer to the clock
+* edge (th = 100 ps, 98 ps, ... down to -100 ps).  Q must keep the value D had at the edge.
+*   Test A (clock edge at 3 ns): D = 1 at the edge, then D FALLS th after it.  Q must rise to 1.
+*   Test B (clock edge at 7 ns): D = 0 at the edge, then D RISES th after it.  Q must fall to 0.
+* Q changes at the edge in both tests, so tcq can also be measured on every run that works.
+*
+* Two definitions are reported, as for setup:
+*   (1) "capture limit"  : the smallest th that still gives the right final answer.
+*   (2) "10% hold time"  : the smallest th for which tcq has grown by less than 10% compared to the relaxed case (th = 100 ps).
+* Use (2).  D is an ideal source with 0.1 ns edges, straight at the D pin.
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include dff_tspc.cir
+
+.param NL=4
+.param th_p=100p
+
+.global gnd
+VDD vdd gnd DC 1.8
+
+* clock rises (50%) at 1, 3, 5, 7, 9 ns
+Vclk clk gnd pulse (0 1.8 0.95n 0.1n 0.1n 0.9n 2n)
+
+* data:  0 -> 1 at 2 ns (long before the 3 ns edge)      1 -> 0 with its 50% point at 3 ns + th   (test A)
+*        0 -> 1 at 4 ns (so Q stays 1 at the 5 ns edge)   1 -> 0 at 6 ns (long before the 7 ns edge)
+*        0 -> 1 with its 50% point at 7 ns + th           (test B)
+Vd d gnd pwl (0 0  1.95n 0  2.05n 1.8  {2.95n + th_p} 1.8  {3.05n + th_p} 0  3.95n 0  4.05n 1.8  5.95n 1.8  6.05n 0  {6.95n + th_p} 0  {7.05n + th_p} 1.8  12n 1.8)
+
+xff d clk q vdd gnd dff_tspc S=1
+xl  q lq vdd gnd inv S={NL}
+
+.control
+echo "th(ps)   Q_A(V)   Q_B(V)   A_ok B_ok   tcq_A(ps) tcq_B(ps)   [Q_A should be 1.8, Q_B should be 0; tcq shown only if captured]"
+let k = 0
+let lostA = 0
+let lostB = 0
+let holdA = 0
+let holdB = 0
+let tcqA = 0
+let tcqB = 0
+let refA = 0
+let refB = 0
+let lost10A = 0
+let lost10B = 0
+let hold10A = 0
+let hold10B = 0
+while k <= 100
+  let thps = 100 - 2*k
+  let ths  = thps*1e-12
+  alterparam th_p = $&ths
+  reset
+  tran 5p 10n 0 10p
+
+  meas tran qa FIND V(q) AT=3.8n
+  meas tran qb FIND V(q) AT=8.8n
+
+  let okA = 0
+  let okB = 0
+  if qa > 1.6
+    let okA = 1
+  end
+  if qb < 0.2
+    let okB = 1
+  end
+
+  let tcqA = 0
+  let tcqB = 0
+  if okA = 1
+    meas tran tcqa_m TRIG V(clk) VAL=0.9 RISE=2 TARG V(q) VAL=0.9 RISE=1 TD=2n
+    let tcqA = tcqa_m*1e12
+  end
+  if okB = 1
+    meas tran tcqb_m TRIG V(clk) VAL=0.9 RISE=4 TARG V(q) VAL=0.9 FALL=1 TD=6n
+    let tcqB = tcqb_m*1e12
+  end
+
+  if k = 0
+    let refA = tcqA
+    let refB = tcqB
+  end
+  if okA = 0
+    let lostA = 1
+    let lost10A = 1
+  end
+  if okB = 0
+    let lostB = 1
+    let lost10B = 1
+  end
+  if tcqA > 1.1*refA
+    let lost10A = 1
+  end
+  if tcqB > 1.1*refB
+    let lost10B = 1
+  end
+  * we count down from 100 ps: the hold time is the last th BEFORE the first failure
+  if lostA = 0
+    let holdA = thps
+  end
+  if lostB = 0
+    let holdB = thps
+  end
+  if lost10A = 0
+    let hold10A = thps
+  end
+  if lost10B = 0
+    let hold10B = thps
+  end
+  echo "$&thps   $&qa   $&qb   $&okA   $&okB   $&tcqA   $&tcqB"
+  let k = k + 1
+end
+
+echo ""
+echo "capture limit      : D falling-after-1 (A) $&holdA ps,  D rising-after-0 (B) $&holdB ps   (do NOT use: Q is slow here)"
+echo "10% hold time      : test A $&hold10A ps,  test B $&hold10B ps"
+let holdw = hold10A
+if hold10B > hold10A
+  let holdw = hold10B
+end
+echo "HOLD TIME of the flip-flop (10% rule, the larger of the two) = $&holdw ps"
+.endc
+.end

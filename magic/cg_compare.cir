@@ -1,0 +1,36 @@
+* Part II - carry-gating cell: schematic against the extracted Magic layout (cg.mag)
+* Neil Anthony (2025112005)
+* cout0 is a 2 ns pulse; load = one unit inverter on cin1.  Mode 0 (simd = 0): cin1 must follow cout0.  Mode 1 (simd = 1): cin1 must stay 0.
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include cla8.cir
+.include cg_x.cir
+.param SG=1
+.global gnd
+VDD vdd gnd DC 1.8
+Vc  c0 gnd pulse (0 1.8 1n 0.1n 0.1n 1.9n 4n)
+Vm0 m0 gnd DC 0
+Vm1 m1 gnd DC 1.8
+* schematic, mode 0 and mode 1
+xs0 c0 m0 s0o vdd gnd cgate SG={SG}
+xs1 c0 m1 s1o vdd gnd cgate SG={SG}
+* extracted layout, mode 0 and mode 1
+xl0 c0 m0 l0o vdd gnd cg_x
+xl1 c0 m1 l1o vdd gnd cg_x
+xa s0o a1 vdd gnd inv S=1
+xb s1o a2 vdd gnd inv S=1
+xc l0o a3 vdd gnd inv S=1
+xd l1o a4 vdd gnd inv S=1
+.tran 5p 6n
+.control
+run
+set curplottitle=Neil-Anthony-2025112005-PartII-Q2-carry-gate-schematic-vs-layout
+meas tran sch_rise trig v(c0) val=0.9 rise=1 targ v(s0o) val=0.9 rise=1
+meas tran sch_fall trig v(c0) val=0.9 fall=1 targ v(s0o) val=0.9 fall=1
+meas tran lay_rise trig v(c0) val=0.9 rise=1 targ v(l0o) val=0.9 rise=1
+meas tran lay_fall trig v(c0) val=0.9 fall=1 targ v(l0o) val=0.9 fall=1
+meas tran sch_m1_max MAX v(s1o)
+meas tran lay_m1_max MAX v(l1o)
+quit
+.endc
+.end

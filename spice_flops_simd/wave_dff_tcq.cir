@@ -1,0 +1,44 @@
+* Waveform export for the annotated flip-flop plot (make_plots.py).
+* Measurement 4 : clock-to-Q delay (tcq) of the TSPC flip-flop
+* Neil Anthony (2025112005)
+*
+* tcq = time from the 50% point of the RISING clock edge to the 50% point of the Q edge it causes.
+* Measured twice: Q going 0 -> 1 (tcq_lh) and Q going 1 -> 0 (tcq_hl). The larger one is the flip-flop's tcq.
+*
+* Load on Q: the input flip-flops drive the adder inputs. One adder input drives a NAND2, a NOR2 and an XOR,
+* which adds up to about 12 um of transistor gate width = about 4 unit inverters (a unit inverter has 0.9 + 1.8 = 2.7 um).
+* So Q is loaded with ONE inverter of size S = NL = 4. Change NL below to see how tcq depends on the load.
+*
+* Timing of the test: clock rises at 1, 3, 5, 7, 9 ns.  D is changed 0.6 ns BEFORE the edge (plenty of setup time),
+* so D has settled long before each edge and only the clock-to-Q delay is being measured:
+*      edge at 1 ns : D = 0  (just to put the flop in a known state)
+*      edge at 3 ns : D = 1  -> Q rises
+*      edge at 5 ns : D = 0  -> Q falls
+*      edge at 7 ns : D = 1  -> Q rises  (second measurement of the same thing, to check repeatability)
+*      edge at 9 ns : D = 0  -> Q falls
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include dff_tspc.cir
+
+.param NL=4
+
+.global gnd
+VDD vdd gnd DC 1.8
+
+* clock: 0.1 ns edges, 2 ns period, first rising edge at 1 ns
+Vclk clk gnd pulse (0 1.8 0.95n 0.1n 0.1n 0.9n 2n)
+
+* data: changes at 0.4, 2.4, 4.4, 6.4 and 8.4 ns, with 0.1 ns edges, i.e. 0.6 ns before a clock edge
+Vd d0 gnd pwl (0 0  0.4n 0  0.5n 0  2.4n 0  2.5n 1.8  4.4n 1.8  4.5n 0  6.4n 0  6.5n 1.8  8.4n 1.8  8.5n 0  12n 0)
+* (the data goes through a unit buffer, like a real input would)
+xbd d0 d vdd gnd buf2
+
+xff d clk q vdd gnd dff_tspc S=1
+xl  q lq vdd gnd inv S={NL}
+
+.control
+tran 2p 11n 0 5p
+wrdata wave_tcq.dat V(clk) V(d) V(q)
+.endc
+.end

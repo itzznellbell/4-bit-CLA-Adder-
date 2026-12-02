@@ -1,0 +1,31 @@
+* 8-bit SIMD-reconfigurable adder built from two copies of the 4-bit CLA (Part II)
+* Neil Anthony (2025112005)
+*
+* Include AFTER cla_gates.cir and cla4_n2.cir:   .include cla8.cir
+*
+*   carry gating cell (cgate):   cin1 = cout0 AND (NOT simd)
+*        simd = 0  ->  cin1 = cout0   (8-bit mode, the carry ripples from CLA0 into CLA1)
+*        simd = 1  ->  cin1 = 0       (dual 4-bit mode, the two adders are independent)
+*   built from three gates we already have:  INV (makes ~simd),  NAND2,  INV.
+*   The path cout0 -> NAND2 -> INV is the only thing added to the carry path; the ~simd inverter is off it.
+*   Size knob SG scales the NAND2 and the output inverter (they drive the c0 pin of CLA1).
+*   SG must stay <= 1: the layout cell template only supports NAND2 transistors up to size 1 (found during the SIMD layout).
+
+.subckt cgate cout0 simd cin1 vdd gnd params: SG=1
+xsn  simd sn vdd gnd inv S=0.8
+xnd  cout0 sn xg vdd gnd nand2 S={SG}
+xoi  xg cin1 vdd gnd inv S={SG}
+.ends cgate
+
+* ---- reconfigurable 8-bit adder: CLA0 (bits 3:0) , gating cell , CLA1 (bits 7:4) ----
+.subckt cla8s a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin0 simd s0 s1 s2 s3 s4 s5 s6 s7 cout0 cout1 vdd gnd params: SG=1
+xcla0 a0 a1 a2 a3 b0 b1 b2 b3 cin0 s0 s1 s2 s3 cout0 vdd gnd cla4 SI=0.8 SX=0.8 SC=1
+xgate cout0 simd cin1 vdd gnd cgate SG={SG}
+xcla1 a4 a5 a6 a7 b4 b5 b6 b7 cin1 s4 s5 s6 s7 cout1 vdd gnd cla4 SI=0.8 SX=0.8 SC=1
+.ends cla8s
+
+* ---- baseline 8-bit adder: cout0 goes straight into cin1, no gating cell ----
+.subckt cla8b a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin0 s0 s1 s2 s3 s4 s5 s6 s7 cout1 vdd gnd
+xcla0 a0 a1 a2 a3 b0 b1 b2 b3 cin0 s0 s1 s2 s3 cout0 vdd gnd cla4 SI=0.8 SX=0.8 SC=1
+xcla1 a4 a5 a6 a7 b4 b5 b6 b7 cout0 s4 s5 s6 s7 cout1 vdd gnd cla4 SI=0.8 SX=0.8 SC=1
+.ends cla8b

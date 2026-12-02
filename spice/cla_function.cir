@@ -1,0 +1,98 @@
+* Check 2 : the transistor-level CLA adds correctly for ALL 512 inputs
+* Neil Anthony (2025112005)
+*
+* Idea: same trick as gate_check.cir.  A counter n = 0..511 (3 ns per step) is split into
+*         cin = bit 8,   A = bits 7..4,   B = bits 3..0
+*       The correct answer  A + B + cin  is computed by ideal B-sources.  Every output
+*       (s0..s3 and cout) is compared with it in the last 30% of each 3 ns slot.
+*       Inputs reach the adder through two inverters each (like a flip-flop output),
+*       and every output drives the project's load inverter (Wn=0.9u, Wp=1.8u).
+
+.include TSMC_180nm.txt
+.include cla_gates.cir
+.include cla4_n2.cir
+
+.global gnd
+VDD vdd gnd DC 1.8
+
+* ---------- counter and its bits ----------
+Bn  n  gnd V = floor(time/3n)
+* A = bits 7..4 of n, B = bits 3..0 of n, cin = bit 8   (as plain numbers, not volts)
+Bcin cinv gnd V = floor(V(n)/256)
+Bav  av   gnd V = floor(V(n)/16) - 16*floor(V(n)/256)
+Bbv  bv   gnd V = V(n)           - 16*floor(V(n)/16)
+Bsum sumv gnd V = V(av) + V(bv) + V(cinv)
+* expected sum bits and carry-out (numbers 0 or 1)
+Bx0 x0 gnd V = floor(V(sumv))    - 2*floor(V(sumv)/2)
+Bx1 x1 gnd V = floor(V(sumv)/2)  - 2*floor(V(sumv)/4)
+Bx2 x2 gnd V = floor(V(sumv)/4)  - 2*floor(V(sumv)/8)
+Bx3 x3 gnd V = floor(V(sumv)/8)  - 2*floor(V(sumv)/16)
+Bx4 x4 gnd V = floor(V(sumv)/16)
+* input bits as 0 V / 1.8 V (ideal)
+Bia0 ia0 gnd V = 1.8*(floor(V(av))    - 2*floor(V(av)/2))
+Bia1 ia1 gnd V = 1.8*(floor(V(av)/2)  - 2*floor(V(av)/4))
+Bia2 ia2 gnd V = 1.8*(floor(V(av)/4)  - 2*floor(V(av)/8))
+Bia3 ia3 gnd V = 1.8*(floor(V(av)/8)  - 2*floor(V(av)/16))
+Bib0 ib0 gnd V = 1.8*(floor(V(bv))    - 2*floor(V(bv)/2))
+Bib1 ib1 gnd V = 1.8*(floor(V(bv)/2)  - 2*floor(V(bv)/4))
+Bib2 ib2 gnd V = 1.8*(floor(V(bv)/4)  - 2*floor(V(bv)/8))
+Bib3 ib3 gnd V = 1.8*(floor(V(bv)/8)  - 2*floor(V(bv)/16))
+Bic0 ic0 gnd V = 1.8*V(cinv)
+Bwin win gnd V = ((time/3n - floor(time/3n)) > 0.7)
+
+* ---------- input buffers (flip-flop-like edges) ----------
+xba0 ia0 a0 vdd gnd buf2
+xba1 ia1 a1 vdd gnd buf2
+xba2 ia2 a2 vdd gnd buf2
+xba3 ia3 a3 vdd gnd buf2
+xbb0 ib0 b0 vdd gnd buf2
+xbb1 ib1 b1 vdd gnd buf2
+xbb2 ib2 b2 vdd gnd buf2
+xbb3 ib3 b3 vdd gnd buf2
+xbc0 ic0 c0 vdd gnd buf2
+
+* ---------- the adder under test ----------
+xdut a0 a1 a2 a3 b0 b1 b2 b3 c0 s0 s1 s2 s3 cout vdd gnd cla4 SI=0.8 SX=0.8 SC=1
+
+* ---------- the spec's load inverter on every output ----------
+xl0 s0   l0 vdd gnd inv S=1
+xl1 s1   l1 vdd gnd inv S=1
+xl2 s2   l2 vdd gnd inv S=1
+xl3 s3   l3 vdd gnd inv S=1
+xl4 cout l4 vdd gnd inv S=1
+
+* ---------- error signals (1 = output differs from the correct answer) ----------
+Be0 e0 gnd V = (abs(V(s0)   - 1.8*V(x0)) > 0.3) * V(win)
+Be1 e1 gnd V = (abs(V(s1)   - 1.8*V(x1)) > 0.3) * V(win)
+Be2 e2 gnd V = (abs(V(s2)   - 1.8*V(x2)) > 0.3) * V(win)
+Be3 e3 gnd V = (abs(V(s3)   - 1.8*V(x3)) > 0.3) * V(win)
+Be4 e4 gnd V = (abs(V(cout) - 1.8*V(x4)) > 0.3) * V(win)
+* any output wrong -> 1
+Beall eall gnd V = (V(e0) + V(e1) + V(e2) + V(e3) + V(e4)) > 0.5
+
+.control
+* 512 combinations x 3 ns = 1536 ns
+tran 20p 1536n
+
+meas tran err_s0   MAX V(e0)
+meas tran err_s1   MAX V(e1)
+meas tran err_s2   MAX V(e2)
+meas tran err_s3   MAX V(e3)
+meas tran err_cout MAX V(e4)
+
+let total = err_s0 + err_s1 + err_s2 + err_s3 + err_cout
+if total < 0.5
+  echo "CLA FUNCTION CHECK: PASS - all 512 input combinations give the correct sum and carry"
+else
+  echo "CLA FUNCTION CHECK: FAIL - a 1 above means that output is wrong for some input"
+  * where does the first error happen?  (time / 3 ns = which input combination n)
+  meas tran t_first_err WHEN V(eall)=0.5 RISE=1
+  let n_first = floor(t_first_err/3n)
+  echo "first wrong at input combination n ="
+  print n_first
+end
+
+set curplottitle=Neil-Anthony-2025112005-PartI-Q3-cla-function-check
+plot V(s3)+8 V(s2)+6 V(s1)+4 V(s0)+2 V(cout) xlimit 0 60n xlabel 'Time (s)' ylabel 'Voltage (V), traces offset for clarity'
+.endc
+.end

@@ -1,0 +1,160 @@
+* CLA gate library (static CMOS) - used by every pre-layout netlist
+* Neil Anthony (2025112005)
+*
+* How to use: put   .include cla_gates.cir   in a test file (after .include TSMC_180nm.txt).
+* Every gate is a subcircuit.  Port order is always:  inputs..., output, vdd, gnd
+* Every gate has a size knob  S  (S=1 is the "unit" size, S=2 is twice as wide, ...).
+*
+* Sizing rule (same rule for every gate, so comparisons are fair):
+*   a unit inverter has Wn = 0.9u, Wp = 1.8u  (this is also the load inverter in the project)
+*   a transistor that sits in a series stack of k transistors gets k times the unit width,
+*   so that the gate pulls as hard as the unit inverter would.
+*
+* Diffusion area / perimeter use the same formulas as the earlier assignments:
+*   AD = AS = 2.5*L*W        PD = PS = 2*W + 5*L
+
+.param L   = 0.18u
+.param Wn0 = 0.9u
+.param Wp0 = 1.8u
+
+.global gnd
+
+* ---------------------------------------------------------------------
+* INV : y = ~a
+* ---------------------------------------------------------------------
+.subckt inv a y vdd gnd params: S=1
+.param wn = {S*Wn0}
+.param wp = {S*Wp0}
+Mn y a gnd gnd CMOSN L={L} W={wn}
++ AD={2.5*L*wn} AS={2.5*L*wn} PD={2*wn + 5*L} PS={2*wn + 5*L}
+Mp y a vdd vdd CMOSP L={L} W={wp}
++ AD={2.5*L*wp} AS={2.5*L*wp} PD={2*wp + 5*L} PS={2*wp + 5*L}
+.ends
+
+* ---------------------------------------------------------------------
+* NAND2 : y = ~(a & b)      NMOS in series (stack of 2), PMOS in parallel
+* ---------------------------------------------------------------------
+.subckt nand2 a b y vdd gnd params: S=1
+.param wn = {2*S*Wn0}
+.param wp = {S*Wp0}
+Mn1 y a x gnd CMOSN L={L} W={wn}
++ AD={2.5*L*wn} AS={2.5*L*wn} PD={2*wn + 5*L} PS={2*wn + 5*L}
+Mn2 x b gnd gnd CMOSN L={L} W={wn}
++ AD={2.5*L*wn} AS={2.5*L*wn} PD={2*wn + 5*L} PS={2*wn + 5*L}
+Mp1 y a vdd vdd CMOSP L={L} W={wp}
++ AD={2.5*L*wp} AS={2.5*L*wp} PD={2*wp + 5*L} PS={2*wp + 5*L}
+Mp2 y b vdd vdd CMOSP L={L} W={wp}
++ AD={2.5*L*wp} AS={2.5*L*wp} PD={2*wp + 5*L} PS={2*wp + 5*L}
+.ends
+
+* ---------------------------------------------------------------------
+* NOR2 : y = ~(a | b)       NMOS in parallel, PMOS in series (stack of 2)
+* ---------------------------------------------------------------------
+.subckt nor2 a b y vdd gnd params: S=1
+.param wn = {S*Wn0}
+.param wp = {2*S*Wp0}
+Mn1 y a gnd gnd CMOSN L={L} W={wn}
++ AD={2.5*L*wn} AS={2.5*L*wn} PD={2*wn + 5*L} PS={2*wn + 5*L}
+Mn2 y b gnd gnd CMOSN L={L} W={wn}
++ AD={2.5*L*wn} AS={2.5*L*wn} PD={2*wn + 5*L} PS={2*wn + 5*L}
+Mp1 x a vdd vdd CMOSP L={L} W={wp}
++ AD={2.5*L*wp} AS={2.5*L*wp} PD={2*wp + 5*L} PS={2*wp + 5*L}
+Mp2 y b x vdd CMOSP L={L} W={wp}
++ AD={2.5*L*wp} AS={2.5*L*wp} PD={2*wp + 5*L} PS={2*wp + 5*L}
+.ends
+
+* ---------------------------------------------------------------------
+* AOI21 : y = ~(a&b | c)
+*   pull-down: (a series b) in parallel with c
+*   pull-up  : (a parallel b) in series with c     -> every stack is 2 tall
+* ---------------------------------------------------------------------
+.subckt aoi21 a b c y vdd gnd params: S=1
+.param wn2 = {2*S*Wn0}
+.param wn1 = {S*Wn0}
+.param wp2 = {2*S*Wp0}
+Mn1 y a x gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mn2 x b gnd gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mn3 y c gnd gnd CMOSN L={L} W={wn1}
++ AD={2.5*L*wn1} AS={2.5*L*wn1} PD={2*wn1 + 5*L} PS={2*wn1 + 5*L}
+Mp1 z a vdd vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+Mp2 z b vdd vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+Mp3 y c z vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+.ends
+
+* ---------------------------------------------------------------------
+* OAI21 : y = ~((a|b) & c)
+*   pull-down: (a parallel b) in series with c
+*   pull-up  : (a series b) in parallel with c
+* ---------------------------------------------------------------------
+.subckt oai21 a b c y vdd gnd params: S=1
+.param wn2 = {2*S*Wn0}
+.param wp2 = {2*S*Wp0}
+.param wp1 = {S*Wp0}
+Mn1 y a x gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mn2 y b x gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mn3 x c gnd gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mp1 z a vdd vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+Mp2 y b z vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+Mp3 y c vdd vdd CMOSP L={L} W={wp1}
++ AD={2.5*L*wp1} AS={2.5*L*wp1} PD={2*wp1 + 5*L} PS={2*wp1 + 5*L}
+.ends
+
+* ---------------------------------------------------------------------
+* AOI22 : y = ~(a&b | c&d)   (building block of the XOR / XNOR below)
+* ---------------------------------------------------------------------
+.subckt aoi22 a b c d y vdd gnd params: S=1
+.param wn2 = {2*S*Wn0}
+.param wp2 = {2*S*Wp0}
+Mn1 y a x1 gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mn2 x1 b gnd gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mn3 y c x2 gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mn4 x2 d gnd gnd CMOSN L={L} W={wn2}
++ AD={2.5*L*wn2} AS={2.5*L*wn2} PD={2*wn2 + 5*L} PS={2*wn2 + 5*L}
+Mp1 z a vdd vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+Mp2 z b vdd vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+Mp3 y c z vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+Mp4 y d z vdd CMOSP L={L} W={wp2}
++ AD={2.5*L*wp2} AS={2.5*L*wp2} PD={2*wp2 + 5*L} PS={2*wp2 + 5*L}
+.ends
+
+* ---------------------------------------------------------------------
+* XOR2 : y = a ^ b      = ~(a&b | ~a&~b)   -> two inverters + one AOI22
+* XNOR2: y = ~(a ^ b)   = ~(a&~b | ~a&b)
+* (the two small inverters inside are half the size of the AOI22)
+* ---------------------------------------------------------------------
+.subckt xor2 a b y vdd gnd params: S=1
+xia a an vdd gnd inv S={S/2}
+xib b bn vdd gnd inv S={S/2}
+xg  a b an bn y vdd gnd aoi22 S={S}
+.ends
+
+.subckt xnor2 a b y vdd gnd params: S=1
+xia a an vdd gnd inv S={S/2}
+xib b bn vdd gnd inv S={S/2}
+xg  a bn an b y vdd gnd aoi22 S={S}
+.ends
+
+* ---------------------------------------------------------------------
+* BUF2 : two unit inverters in a row.  Used in the test files to make an input
+*        look like the output of a flip-flop (a real edge, not an ideal step).
+* ---------------------------------------------------------------------
+.subckt buf2 in out vdd gnd
+xb1 in mid vdd gnd inv S=1
+xb2 mid out vdd gnd inv S=1
+.ends

@@ -1,0 +1,18 @@
+* extracted from L_inv04.mag by Magic (ext2spice), wrapped for ngspice
+.subckt L_inv04_x a y vdd gnd
+
+
+
+
+M1000 y a gnd Gnd CMOSN w=0.36u l=0.18u
++  ad=0.324p pd=2.34u as=0.324p ps=2.34u
+M1001 y a vdd vdd CMOSP w=0.72u l=0.18u
++  ad=0.5184p pd=2.88u as=0.5184p ps=2.88u
+C0 vdd a 0.48fF
+C1 vdd y 0.84fF
+C2 gnd Gnd 0.18fF
+C3 y Gnd 0.09fF
+C4 a Gnd 0.08fF
+C5 vdd Gnd 2.81fF
+
+.ends
